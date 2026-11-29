@@ -1,9 +1,9 @@
 # 过程讲解器（dsh-process-lens）
 
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-4f7cff)](https://github.com/Haaland-a/dsh-process-lens)
-[![version](https://img.shields.io/badge/version-0.11.1-2ea043)](./package.json)
+[![version](https://img.shields.io/badge/version-0.11.2-2ea043)](./package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![self test](https://img.shields.io/badge/self--test-240%2F240-2ea043)](./harness.mjs)
+[![self test](https://img.shields.io/badge/self--test-244%2F244-2ea043)](./harness.mjs)
 
 把 AI 干活的每一步摊开给你看：**原文点一下就看全文**（不花额度），**人话解说按需生成**（点哪步才讲哪步），**用哪个模型讲由你单独挑**。
 
@@ -402,7 +402,7 @@ glob=按名字找文件、web_search=上网搜、todo_write=列待办），省�
 设置页原来那个「工具内容不外发」换成了 **工具步骤不找模型**，默认开。
 
 - 开着：某一步只要调了工具，就完全不发请求。界面上本来就写着「读文件 / 跑命令」，再让模型复述一遍等于白花一次调用。这类卡片由本机直接写出来：
-  - 标题：`调用了读文件`（连做几次就写 `调用了跑命令（共 3 次）`）
+  - 标题：直接写工具本名——`read`、`ops_bash`、`grep`（连做几次就写 `ops_bash（共 3 次）`）
   - 在做什么：`读文件：E:/logs/a.log`，最多列 3 次
   - 结果：`都成功了` / `3 个成功，1 个失败：跑命令` / `还有 1 个在跑`
   - 卡片右上角挂一枚绿色「本机」小签，一眼看出这条没找模型
@@ -490,7 +490,20 @@ glob=按名字找文件、web_search=上网搜、todo_write=列待办），省�
 - 并进总结的那几步，卡片上直接写「已并进第 5 步的总结：改了几行代码」——不点开也知道讲了什么；
 - 行下面多一句大白话，写清「选 5 就是第 1~5 步发一次、第 6~10 步再发一次，不会每步都发」。
 
-### 4.25 v0.11.1：把「会花额度」写在最前面（新）
+### 4.26 v0.11.2：标题直接写工具名，不写「调用了工具」（新）
+
+上一版这类卡片（工具步不找模型）的标题是「调用了跑命令」——半截话，看的人还得自己猜到底动了哪个工具。这一版标题直接写工具本名：
+
+- 单次：`ops_bash`、`read`、`grep`、`browser_screenshot`
+- 连着来好几个：`ops_bash、mystery_tool（共 2 次）`——名字并列，次数写在括号里
+- 没登记过的工具（插件自带、别人写的）照样照抄，不退回「工具」两个字
+- 「在做什么」那行还是大白话：`跑命令：command=npm test`，工具名翻成人话，参数原样照抄
+
+顺手把工具名对照表补到 50 项：`ops_bash` / `ops_read_files` / `ops_discover_tools`、浏览器整套（截图、点击、填表、看请求）、上下文与记忆（压缩、翻回、搜旧记录）、团队与计划、插件管理…… 没登记的也不再输出「用了 xxx 这个工具」这种绕口兜底，直接显示它本来的名字。
+
+自测 +4 条：单工具标题、双工具并列、生僻工具名照抄、`在做什么` 仍是大白话。240 → **244 条**。
+
+### 4.25 v0.11.1：把「会花额度」写在最前面
 
 功能没变，只补一件事：**钱的事不能藏在第三节**。现在 README 开头就是一条醒目的额度声明，说清四件事——
 

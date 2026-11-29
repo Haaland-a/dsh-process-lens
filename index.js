@@ -91,29 +91,54 @@ const TOOL_LABELS = {
   edit: '改代码',
   bash: '跑命令',
   pwsh: '跑命令',
+  ops_bash: '跑命令',
+  ops_read_files: '读文件',
+  ops_discover_tools: '找工具',
+  working_directory: '切目录',
   grep: '搜代码',
   glob: '找文件',
   web_search: '上网搜',
   web_fetch: '打开网页',
   subagent: '派子任务',
   subagent_fork: '派子任务',
+  workflow: '跑流程',
   skill: '查资料',
   todo_write: '列清单',
   present: '交付文件',
   cordis_inspect_query: '查接口',
   cordis_inspect_list: '查接口',
   acp_status: '看上下文',
+  acp_cache: '看缓存账单',
   compress: '压缩记忆',
   decompress: '翻回记录',
+  search_context: '搜旧记录',
+  context_rescue: '救上下文',
   browser_nav: '开浏览器',
   browser_read: '看网页',
   browser_click: '点网页',
+  browser_input: '填表单',
+  browser_type: '填表单',
+  browser_screenshot: '截屏',
+  browser_eval: '跑页面脚本',
+  browser_wait: '等页面',
+  browser_tabs: '开标签页',
+  browser_devtools: '看网页请求',
+  browser_download: '下文件',
+  browser_drag: '拖元素',
+  browser_dialog: '处理弹窗',
   ask_user_question: '问你问题',
   create_goal: '立目标',
   update_goal: '改目标',
   team_task_create: '建任务',
+  team_task_list: '看任务',
   list_agents: '看队友',
   send_message: '发消息',
+  wait_agent: '等结果',
+  plugin_manager: '管插件',
+  sidebar_open: '开侧栏',
+  schedule_create: '定计划',
+  schedule_list: '看计划',
+  dsh_im_return_file: '发文件',
 }
 
 /** 讲解提示词：给完全不懂技术的人讲。 */
@@ -238,7 +263,7 @@ function reasoningOf(stream) {
   return parts.join('')
 }
 
-const toolLabel = (toolName) => TOOL_LABELS[toolName] ?? `用了 ${toolName} 这个工具`
+const toolLabel = (toolName) => TOOL_LABELS[toolName] ?? (String(toolName ?? '').trim() || '工具')
 
 /** 从工具参数里挑一段能看的摘要。 */
 function argsSummary(raw) {
@@ -1060,10 +1085,12 @@ export function apply(ctx) {
    */
   function localToolCard(entry) {
     const tools = entry.tools ?? []
-    const labels = []
+    // 标题直接写工具名（ops_bash、read 就是它们自己的名字），
+    // 不写「调用了工具」这种泛称：看的人想知道到底动了哪个工具。
+    const names = []
     for (const tool of tools) {
-      const label = toolLabel(tool.name)
-      if (!labels.includes(label)) labels.push(label)
+      const name = oneLine(tool?.name ?? '', 40) || '工具'
+      if (!names.includes(name)) names.push(name)
     }
     const times = tools.length > 1 ? `（共 ${tools.length} 次）` : ''
     const detail = tools
@@ -1081,12 +1108,13 @@ export function apply(ctx) {
     else if (bad.length > 0) {
       const failed = bad
         .slice(0, 2)
-        .map((tool) => toolLabel(tool.name))
+        .map((tool) => oneLine(tool?.name ?? '', 40) || toolLabel(tool.name))
         .join('、')
       result = `${tools.length - bad.length} 个成功，${bad.length} 个失败：${failed}`
     }
+    const title = names.slice(0, 2).join('、') || '工具'
     return {
-      title: `调用了${labels.slice(0, 2).join('、') || '工具'}`,
+      title: `${title}${tools.length > 1 ? `（共 ${tools.length} 次）` : ''}`,
       doing: `${detail}${more}`,
       result,
       local: true,

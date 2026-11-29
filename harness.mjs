@@ -891,7 +891,7 @@ const skipSnap = await hit(`/process-lens/api/snapshot?session=${SESSION_ID}&tur
 const skipCard = (skipSnap.json?.data?.steps ?? []).find((item) => item.step === 1) ?? {}
 check('工具步骤不找模型：状态记成「本机写的」', skipCard.explain === 'skipped', skipCard.explain)
 check('工具步骤一次模型调用都不花', llmCalls.length === callsBeforeSkip, `${llmCalls.length} / ${callsBeforeSkip}`)
-check('卡片直接写着调用了什么', String(skipCard.title ?? '').includes('调用了'), skipCard.title)
+check('卡片标题直接就是工具名，不写「调用了工具」这种泛称', skipCard.title === 'read', skipCard.title)
 check(
   '卡片说得出在做什么',
   String(skipCard.doing ?? '').includes('读文件') && String(skipCard.doing ?? '').includes('a.log'),
@@ -922,6 +922,59 @@ check(
 )
 check('讲完就不再挂「本机」小签', manualCard.local !== true, manualCard.local)
 llmOverride = null
+
+// 13c) 工具名直出：标题写工具自己的名字（ops_bash 就叫 ops_bash），不写「调用了工具」这种泛称
+events.push({ type: 'turn/start', time: 5100, data: { turn: 77 } })
+events.push({
+  type: 'user/message',
+  time: 5101,
+  data: { role: 'user', content: [{ type: 'text', text: '跑一下测试，顺便翻个目录' }] },
+})
+events.push({ type: 'step/start', time: 5110, data: { turn: 77, step: 1 } })
+events.push({
+  type: 'tool/call',
+  time: 5111,
+  data: {
+    turn: 77,
+    step: 1,
+    callId: 'n1',
+    name: 'ops_bash',
+    arguments: JSON.stringify({ command: 'npm test', description: '跑测试' }),
+  },
+})
+events.push({
+  type: 'tool/result',
+  time: 5112,
+  data: { turn: 77, step: 1, message: { toolCallId: 'n1', content: [{ type: 'text', text: '3 passing' }] } },
+})
+events.push({
+  type: 'tool/call',
+  time: 5113,
+  data: { turn: 77, step: 1, callId: 'n2', name: 'mystery_tool', arguments: JSON.stringify({ path: 'E:/x' }) },
+})
+events.push({
+  type: 'tool/result',
+  time: 5114,
+  data: { turn: 77, step: 1, message: { toolCallId: 'n2', content: [{ type: 'text', text: 'ok' }] } },
+})
+events.push({ type: 'step/end', time: 5115, data: { turn: 77, step: 1 } })
+events.push({ type: 'turn/end', time: 5116, data: { turn: 77, reason: { kind: 'completed' } } })
+await hit('/process-lens/api/explain', 'POST', { session: SESSION_ID, turn: 77 })
+await new Promise((resolve) => setTimeout(resolve, 150))
+const nameSnap = await hit(`/process-lens/api/snapshot?session=${SESSION_ID}&turn=77`)
+const nameCard = (nameSnap.json?.data?.steps ?? []).find((item) => item.step === 1) ?? {}
+check(
+  '标题就是工具名，两次就并列两个名字',
+  nameCard.title === 'ops_bash、mystery_tool（共 2 次）',
+  nameCard.title,
+)
+check('没登记过的工具名照样照抄，不退回「工具」这两个字', String(nameCard.title ?? '').includes('mystery_tool'), nameCard.title)
+check(
+  '「在做什么」仍然是大白话加原参数',
+  String(nameCard.doing ?? '').includes('跑命令') && String(nameCard.doing ?? '').includes('npm test'),
+  nameCard.doing,
+)
+check('源码里不再留「这个工具」这种绕口兜底', !hostSrc.includes('这个工具'), hostSrc.includes('这个工具'))
 
 // 24) 每 N 步只发一次请求：选 5 = 第 1~5 步合一次、第 6~10 步合一次，不是每步都发
 await hit('/process-lens/api/config', 'POST', {

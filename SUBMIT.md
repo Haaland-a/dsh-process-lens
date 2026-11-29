@@ -8,11 +8,11 @@
 | --- | --- |
 | 插件名（显示） | 过程讲解 |
 | 包名 | `dsh-process-lens` |
-| 版本 | `0.11.1` |
+| 版本 | `0.11.2` |
 | 作者 | `Haaland-a` |
 | 许可 | MIT |
 | 仓库 | https://github.com/Haaland-a/dsh-process-lens |
-| 发行包 | `dsh-process-lens-0.11.1.tgz`（76 KB，sha256 `739f7ca268be98946d3f59ac26aeef5a4f909c09cac3d001498f9123493d2e48`，`npm pack` 产出） |
+| 发行包 | `dsh-process-lens-0.11.2.tgz`（77 KB，sha256 `cc692a37f1ff73e5483a17a0bd69119cf26cb00296e8def853d629ea2127bd14`，`npm pack` 产出） |
 | 一句话简介 | 把 AI 每一步做了什么、结果如何，用三行大白话摆在你面前；讲解用插件自己选的模型，只在你要的时候才花调用。 |
 | 分类 | 对话界面 / 效率 |
 
@@ -88,11 +88,12 @@ package/LICENSE                    MIT
 - 过程记录重启即失；要留档请用「重新生成」前先截图或复制。
 - 浅色/深色跟随 DSH 或壁纸插件，也可以手动固定三档。
 
-## 10. 变更（0.11.1）
+## 10. 变更（0.11.2）
 
-- README 开头新增醒目的额度声明：讲解 = 用你自己挑的模型发普通聊天请求；只看原文 0 次调用，点一次 1 次，「全部讲一遍（N 步）」N 次；后台自动讲要你自己开那三个开关。
-- 市场列表描述（中英）补同一句提示，避免只看列表就以为「白嫖」。
-- 新增 4 条静态断言（236 → 240），防止这条声明被删掉。
+- 工具步的卡片标题直接写工具本名：`ops_bash`、`read`、`grep`，不再写「调用了工具」这种泛称；同一步里几个工具并列显示，次数写在括号里。
+- 没登记过的工具名照样照抄，不再兜底成「用了 xxx 这个工具」。
+- 「在做什么」那行仍是白话加原参数（`跑命令：command=npm test`），工具名对照表补到 50 项。
+- 自测 +4 条（240 → 244）。
 
 ### 历史（0.11.0）
 
@@ -146,7 +147,7 @@ package/LICENSE                    MIT
 
 ## 11. 怎么提交
 
-发行包已挂在 [Releases · v0.11.1](https://github.com/Haaland-a/dsh-process-lens/releases/tag/v0.11.1)，直链 https://github.com/Haaland-a/dsh-process-lens/releases/download/v0.11.1/dsh-process-lens-0.11.1.tgz（77,694 B，sha256 739f7ca2…3d2e48）。
+发行包已挂在 [Releases · v0.11.2](https://github.com/Haaland-a/dsh-process-lens/releases/tag/v0.11.2)，直链 https://github.com/Haaland-a/dsh-process-lens/releases/download/v0.11.2/dsh-process-lens-0.11.2.tgz（78,735 B，sha256 cc692a37…7bd14）。
 （照着点）
 
 第三方市场 **DSH Store**（`github.com/AI-Scarlett/DSH-Store`）走 issue 表单：
