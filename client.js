@@ -1663,6 +1663,8 @@ window.__ModuleLoader__.load({
             snapshot: {
               ...state.snapshot,
               status: data.status ?? state.snapshot.status,
+              // 后端明确给 null（正常结束）就得真的清掉上一次的中断原因
+              reason: 'reason' in data ? data.reason : (state.snapshot.reason ?? null),
               request: data.request || state.snapshot.request,
             },
           })
@@ -1860,6 +1862,17 @@ window.__ModuleLoader__.load({
         typeof rawRequest === 'string' ? rawRequest.trim() : String(rawRequest?.prompt ?? '').trim()
       const steps = safeSteps(snapshot?.steps)
       const finished = snapshot?.status === 'done'
+      // 整轮现在到底在不在跑：只给「生成剩余」按钮说不够，标题旁得有个明确的小标
+      const turnState = (() => {
+        if (!snapshot) return null
+        // 没记录（比如清过缓存）就别硬说「正在跑」
+        if (snapshot.status === 'unknown') return null
+        if (!finished) return { text: '正在跑', cls: 'is-running' }
+        const reason = String(snapshot.reason ?? '')
+        if (/interrupt|abort|cancel/i.test(reason)) return { text: '已中断', cls: 'is-cancel' }
+        if (/error|fail/i.test(reason)) return { text: '出错结束', cls: 'is-error' }
+        return { text: '已结束', cls: 'is-done' }
+      })()
         // 本机写的那几步（只调了工具）不算「还没生成」，不然按钮会骗人
         const pendingCount = steps.filter((card) => card.explain !== 'done' && card.explain !== 'skipped').length
         // 点了「生成剩余」之后请求已经回来了，但卡片还在排队：按钮别立刻变回「生成剩余 N 步」，
@@ -1897,6 +1910,16 @@ window.__ModuleLoader__.load({
               { className: 'pl-head-title' },
               lens.tab === 'settings' ? '设置' : '过程讲解',
             ),
+            turnState
+              ? h(
+                  'span',
+                  {
+                    className: `pl-turnstate ${turnState.cls}`,
+                    title: finished ? '这一轮已经结束' : '这一轮还在跑，卡片会陆续冒出来',
+                  },
+                  turnState.text,
+                )
+              : null,
             routeTag
               ? h('span', { className: 'pl-routetag', title: '讲解用这个模型（可在设置里换）' }, routeTag)
               : null,
@@ -2110,6 +2133,11 @@ window.__ModuleLoader__.load({
 .pl-close { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .55; font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
 .pl-close:hover { opacity: .9; background: rgba(127,127,127,.18); }
 .pl-sub { padding: 0 12px 7px; }
+.pl-turnstate { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; line-height: 1.5; padding: 1px 7px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+.pl-turnstate.is-running { color: var(--dsw-alias-label-secondary, rgba(90,120,255,.95)); background: rgba(90,120,255,.12); }
+.pl-turnstate.is-done { color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.95)); background: rgba(127,127,127,.12); }
+.pl-turnstate.is-cancel { color: var(--dsw-alias-label-warning, rgba(190,120,10,.95)); background: rgba(190,120,10,.14); }
+.pl-turnstate.is-error { color: var(--dsw-alias-label-danger, rgba(200,60,60,.95)); background: rgba(200,60,60,.14); }
 .pl-routetag { display: inline-block; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; line-height: 1.5; padding: 1px 6px; border-radius: 999px; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.95)); background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.12)); }
 .pl-request { display: block; font-size: 11.5px; padding: 6px 9px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.10)); max-height: 54px; overflow: auto; }
 .pl-request.is-dim { opacity: .5; }
