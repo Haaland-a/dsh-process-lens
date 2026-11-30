@@ -343,6 +343,8 @@ export function apply(ctx) {
   const inflight = new Set()
   /** 待讲解队列 */
   const queue = []
+  // 暂停排队：不再从队列里取新任务，已经在跑的照旧跑完
+  let queuePaused = false
   let running = 0
   /** 正在跑的 job 的 controller：优先任务插队时用它把非优先的那个让出来 */
   const jobAborts = new Map()
@@ -710,6 +712,8 @@ export function apply(ctx) {
       reason: record.reason,
       request: record.request,
       steps,
+      // 排队管理要用的东西：暂停没暂停 + 还在排的步骤
+      queue: queueView(sessionId),
       settings: publicSettings(),
     }
   }
@@ -737,7 +741,6 @@ export function apply(ctx) {
       prompts: promptList(),
       compact: settings.compact === true,
       skipTools: settings.skipTools !== false,
-      theme: themeOf(settings.theme),
       theme: themeOf(settings.theme),
       thinking: settings.thinking === true,
       allSteps: settings.allSteps === true,
@@ -1272,6 +1275,36 @@ export function apply(ctx) {
     return queue.filter((job) => job.sessionId === String(sessionId) && !inflight.has(job.key)).length
   }
 
+  /** 队列长什么样：给界面画「排队管理」用（只列还没开始跑的） */
+  function queueView(sessionId) {
+    const sid = String(sessionId)
+    const items = []
+    for (const job of queue) {
+      if (job.sessionId !== sid || inflight.has(job.key)) continue
+      const entry = sessions.get(job.sessionId)?.turns.get(job.turn)?.steps.get(job.step)
+      items.push({
+        key: job.key,
+        step: job.step,
+        turn: job.turn,
+        title: oneLine(entry?.title ?? '', 60),
+        priority: job.priority === true,
+      })
+    }
+    return { paused: queuePaused, items }
+  }
+
+  function broadcastQueue(sessionId) {
+    const sid = String(sessionId)
+    for (const one of subscribers.keys()) {
+      if (!one.startsWith(sid + ':')) continue
+      for (const client of [...(subscribers.get(one) ?? [])]) {
+        try {
+          client.send('queue', queueView(sid))
+        } catch {}
+      }
+    }
+  }
+
   /** 撤掉一个任务：卡片退回「待生成」，批量就整批退回单步 */
   function rollbackJob(job, record) {
     const target = record?.steps.get(job.step)
@@ -1509,6 +1542,11 @@ export function apply(ctx) {
   }
 
   async function drain() {
+    // 暂停时不发新任务：排着的原地不动，已经在跑的让它跑完
+    if (queuePaused) {
+      for (const sid of new Set(queue.map((job) => job.sessionId))) broadcastQueue(sid)
+      return
+    }
     makeRoomForPriority()
     while (!disposed && running < MAX_PARALLEL && queue.length > 0) {
       const job = queue.shift()
@@ -1523,6 +1561,7 @@ export function apply(ctx) {
     }
     // 队列里剩下的这些排位变了，顺手把位置刷到界面上
     for (const job of queue.slice(0, 20)) pushCard(job.sessionId, job.turn, job.step)
+    for (const sid of new Set(queue.map((job) => job.sessionId))) broadcastQueue(sid)
   }
 
   async function runJob(job) {
@@ -2033,7 +2072,48 @@ export function apply(ctx) {
         writeJson(res, 200, { ok: true, data: snapshotOf(sessionId, turn) })
         return
       }
-      if (route === '/explain' && method === 'POST') {
+      if (route === '/queue' && method === 'GET') {
+        writeJson(res, 200, { ok: true, ...queueView(url.searchParams.get('session') ?? '') })
+        return
+      }
+      if (route === '/queue' && method === 'POST') {
+        const body = await readBody(req)
+        const sessionId = String(body.session ?? '')
+        const action = String(body.action ?? '')
+        if (action === 'pause') queuePaused = true
+        else if (action === 'resume') queuePaused = false
+        else if (action === 'clear') {
+          // 清空：挪回去的步骤退回「待生成」，不花额度
+          const keep = []
+          for (const job of queue) {
+            if (job.sessionId !== sessionId) {
+              keep.push(job)
+              continue
+            }
+            const record = sessions.get(job.sessionId)?.turns.get(job.turn)
+            rollbackJob(job, record)
+          }
+          queue.length = 0
+          queue.push(...keep)
+        } else if (action === 'order') {
+          // 手动规划：按界面给的顺序重排，别的会话不受影响
+          const keys = Array.isArray(body.keys) ? body.keys.map(String) : []
+          const rank = new Map(keys.map((key, index) => [key, index]))
+          const mine = queue.filter((job) => job.sessionId === sessionId)
+          const others = queue.filter((job) => job.sessionId !== sessionId)
+          mine.sort((a, b) => (rank.get(a.key) ?? 1e9) - (rank.get(b.key) ?? 1e9))
+          queue.length = 0
+          queue.push(...mine, ...others)
+        } else {
+          writeJson(res, 400, { ok: false, error: '不认识这个操作' })
+          return
+        }
+        for (const sid of new Set([sessionId, ...queue.map((job) => job.sessionId)])) broadcastQueue(sid)
+        if (action === 'resume' || action === 'order') void drain()
+        writeJson(res, 200, { ok: true, ...queueView(sessionId) })
+        return
+      }
+            if (route === '/explain' && method === 'POST') {
         const body = await readBody(req)
         const sessionId = String(body.session ?? '')
         const turn = Number(body.turn)

@@ -59,6 +59,8 @@ window.__ModuleLoader__.load({
       currentRoute: null,
       snapshot: null,
       snapshotKey: null,
+      // 排队管理：暂停没暂停、还排着哪几步
+      queue: { paused: false, items: [] },
     }
     const listeners = new Set()
 
@@ -1665,7 +1667,8 @@ window.__ModuleLoader__.load({
 
         const applySnapshot = (data) => {
           if (!alive || !data || typeof data !== 'object') return
-          setState({ snapshot: { ...data, steps: safeSteps(data.steps) }, snapshotKey: key, notice: null })
+          const queue = data.queue && typeof data.queue === 'object' ? data.queue : { paused: false, items: [] }
+          setState({ snapshot: { ...data, steps: safeSteps(data.steps) }, snapshotKey: key, notice: null, queue })
         }
         const mergeCard = (data) => {
           if (!alive || !data || typeof data !== 'object' || !Number.isFinite(Number(data.step))) return
@@ -1712,8 +1715,21 @@ window.__ModuleLoader__.load({
           setState({ snapshot: null, notice: '这一轮的过程记录已经被清掉了（设置里点过「全部清掉」）' })
         }
 
+        const onQueue = (event) => {
+          if (!alive) return
+          let data = null
+          try {
+            data = JSON.parse(event.data)
+          } catch {
+            return
+          }
+          if (!data || typeof data !== 'object') return
+          setState({ queue: { paused: data.paused === true, items: Array.isArray(data.items) ? data.items : [] } })
+        }
+
         source.addEventListener('snap', onSnap)
         source.addEventListener('gone', onGone)
+        source.addEventListener('queue', onQueue)
         source.addEventListener('card', onCard)
         source.addEventListener('turn', onTurn)
         // 连不上就一直「正在重连…」会骗人：连着几次都失败（或者浏览器已经放弃重试），
@@ -1735,6 +1751,7 @@ window.__ModuleLoader__.load({
           source.removeEventListener('card', onCard)
           source.removeEventListener('turn', onTurn)
           source.removeEventListener('gone', onGone)
+          source.removeEventListener('queue', onQueue)
           source.close()
         }
       }, [lens.open, lens.sessionId, lens.turn])
@@ -1874,6 +1891,55 @@ window.__ModuleLoader__.load({
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
       }, [lens.open, lens.turn])
+
+      const queueInfo = lens.queue ?? { paused: false, items: [] }
+      const queueItems = Array.isArray(queueInfo.items) ? queueInfo.items : []
+      const [planning, setPlanning] = useState(false)
+      const [planKeys, setPlanKeys] = useState([])
+      const [armedClearQ, setArmedClearQ] = useState(false)
+
+      // 两下才真清：跟删提示词一个规矩，别一下点没了
+      useEffect(() => {
+        if (!armedClearQ) return
+        const timer = setTimeout(() => setArmedClearQ(false), 4000)
+        return () => clearTimeout(timer)
+      }, [armedClearQ])
+
+      const queueAct = async (action, extra) => {
+        if (!lens.sessionId) return
+        try {
+          const data = await apiPost('/queue', { session: lens.sessionId, action, ...(extra ?? {}) })
+          if (data && typeof data === 'object') {
+            setState({ queue: { paused: data.paused === true, items: Array.isArray(data.items) ? data.items : [] } })
+          }
+        } catch (error) {
+          setState({ notice: `排队没动成：${friendlyError(error)}` })
+        }
+      }
+
+      const openPlan = () => {
+        if (planning) {
+          setPlanning(false)
+          return
+        }
+        setPlanKeys(queueItems.map((item) => item.key))
+        setPlanning(true)
+      }
+
+      const movePlan = (index, delta) => {
+        setPlanKeys((prev) => {
+          const to = index + delta
+          if (to < 0 || to >= prev.length) return prev
+          const next = [...prev]
+          ;[next[index], next[to]] = [next[to], next[index]]
+          return next
+        })
+      }
+
+      const applyPlan = async () => {
+        await queueAct('order', { keys: planKeys })
+        setPlanning(false)
+      }
 
       const explainAll = async () => {
         if (!lens.sessionId || lens.turn === null) return
@@ -2055,6 +2121,96 @@ window.__ModuleLoader__.load({
                 )
               : null,
           ),
+          queueItems.length > 0 || queueInfo.paused
+            ? h(
+                'div',
+                { className: 'pl-queue' },
+                h(
+                  'span',
+                  { className: 'pl-queuelabel' },
+                  queueInfo.paused
+                    ? `排队已暂停 · 还排着 ${queueItems.length} 步`
+                    : `排队 ${queueItems.length} 步`,
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'pl-qbtn',
+                    onClick: () => void queueAct(queueInfo.paused ? 'resume' : 'pause'),
+                    title: queueInfo.paused ? '接着往下讲' : '先不发新任务，正在讲的这一步会讲完',
+                  },
+                  queueInfo.paused ? '继续' : '暂停',
+                ),
+                h(
+                  'button',
+                  { type: 'button', className: 'pl-qbtn', onClick: openPlan, title: '自己排顺序，再让它按这个顺序讲' },
+                  planning ? '收起规划' : '手动规划',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: `pl-qbtn is-warn${armedClearQ ? ' is-armed' : ''}`,
+                    onClick: () => {
+                      if (!armedClearQ) {
+                        setArmedClearQ(true)
+                        return
+                      }
+                      setArmedClearQ(false)
+                      setPlanning(false)
+                      void queueAct('clear')
+                    },
+                    title: '把排着队的都撤回去，已经讲好的不动',
+                  },
+                  armedClearQ ? '确认清空？' : '清空',
+                ),
+              )
+            : null,
+          planning && queueItems.length > 0
+            ? h(
+                'div',
+                { className: 'pl-plan' },
+                h('div', { className: 'pl-planhint' }, '排好顺序点「就按这个顺序」，中间想改随时按上下'),
+                ...planKeys.map((key, index) => {
+                  const item = queueItems.find((one) => one.key === key)
+                  if (!item) return null
+                  return h(
+                    'div',
+                    { className: 'pl-planrow', key },
+                    h('span', { className: 'pl-plannum' }, `${index + 1}`),
+                    h('span', { className: 'pl-plantitle' }, item.title || `第 ${item.step} 步`),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'pl-planmove',
+                        disabled: index === 0,
+                        onClick: () => movePlan(index, -1),
+                        title: '往前挪一位',
+                      },
+                      '↑',
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'pl-planmove',
+                        disabled: index === planKeys.length - 1,
+                        onClick: () => movePlan(index, 1),
+                        title: '往后挪一位',
+                      },
+                      '↓',
+                    ),
+                  )
+                }),
+                h(
+                  'button',
+                  { type: 'button', className: 'pl-qbtn is-primary', onClick: () => void applyPlan() },
+                  '就按这个顺序',
+                ),
+              )
+            : null,
           h(
             'div',
             { className: 'pl-body', ref: bodyRef, onScroll },
@@ -2172,6 +2328,19 @@ window.__ModuleLoader__.load({
 .pl-close { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .55; font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
 .pl-close:hover { opacity: .9; background: rgba(127,127,127,.18); }
 .pl-sub { padding: 0 12px 7px; }
+.pl-queue { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16)); background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06)); flex-wrap: wrap; }
+.pl-queuelabel { font-size: 11.5px; color: var(--dsw-alias-label-secondary, rgba(90,90,90,.95)); }
+.pl-qbtn { font-size: 11.5px; line-height: 1.6; padding: 1px 8px; border-radius: 6px; cursor: pointer; color: var(--dsw-alias-label-secondary, rgba(90,90,90,.95)); background: transparent; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28)); }
+.pl-qbtn:hover { background: var(--dsw-alias-bg-layer-3, rgba(127,127,127,.14)); }
+.pl-qbtn.is-warn.is-armed { color: var(--dsw-alias-label-danger, rgba(200,60,60,.95)); border-color: currentColor; }
+.pl-qbtn.is-primary { align-self: flex-start; margin-top: 6px; border-color: var(--dsw-alias-label-secondary, rgba(90,90,90,.95)); }
+.pl-plan { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16)); }
+.pl-planhint { font-size: 11px; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.95)); }
+.pl-planrow { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pl-plannum { width: 16px; text-align: right; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.95)); font-variant-numeric: tabular-nums; }
+.pl-plantitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-planmove { width: 22px; height: 20px; font-size: 11px; line-height: 1; border-radius: 5px; cursor: pointer; color: var(--dsw-alias-label-secondary, rgba(90,90,90,.95)); background: transparent; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28)); }
+.pl-planmove:disabled { opacity: .35; cursor: default; }
 .pl-turnstate { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; line-height: 1.5; padding: 1px 7px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
 .pl-turnstate.is-running { color: var(--dsw-alias-label-secondary, rgba(90,120,255,.95)); background: rgba(90,120,255,.12); }
 .pl-turnstate.is-done { color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.95)); background: rgba(127,127,127,.12); }

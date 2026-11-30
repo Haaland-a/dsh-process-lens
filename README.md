@@ -3,7 +3,7 @@
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-4f7cff)](https://github.com/Haaland-a/dsh-process-lens)
 [![version](https://img.shields.io/badge/version-0.11.3-2ea043)](./package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![self test](https://img.shields.io/badge/self--test-377%2F377-2ea043)](./harness.mjs)
+[![self test](https://img.shields.io/badge/self--test-395%2F395-2ea043)](./harness.mjs)
 
 把 AI 干活的每一步摊开给你看：**原文点一下就看全文**（不花额度），**人话解说按需生成**（点哪步才讲哪步），**用哪个模型讲由你单独挑**。
 
@@ -303,7 +303,18 @@ glob=按名字找文件、web_search=上网搜、todo_write=列待办），省�
 - 头部、正文、设置页、底栏在浅色下显式透明，深色底不会从缝里透上来；
 - （0.4.1 已删除）外观下面原来那两句「只换这个面板的底色和字色……」属于多余声明。
 
-### 5. 讲解风格 / 自己的提示词 / 两档省 token
+### 4.28 排队管理：暂停 / 清空 / 手动规划
+
+排队等模型的时候，抽屉里会多出一条排队条：
+
+- **暂停**：不再发新任务，正在讲的那一步讲完为止；再点变「继续」。
+- **手动规划**：把排着的步骤列出来，↑↓ 改顺序，点「就按这个顺序」才生效。
+- **清空**：点两下才真清（第一下变「确认清空？」），清掉的步骤退回「待生成」，不花额度。
+
+接口：`GET /process-lens/api/queue?session=…`、`POST /process-lens/api/queue`（`action: pause | resume | clear | order`）。
+`/snapshot` 里也带 `queue: { paused, items }`，刷新页面照样能看到排队状态。
+
+## 5. 讲解风格 / 自己的提示词 / 两档省 token
 
 这三样都在面板设置区的「讲解口味」里。
 
@@ -503,7 +514,7 @@ glob=按名字找文件、web_search=上网搜、todo_write=列待办），省�
 - **存档有条数上限**：最多 50 份，满了会说「先删几份再存」，不再无声地把设置文件撑大；手改坏的名字/正文也会补成字符串，界面上不冒 `undefined`。
 - **脏数据不再白屏**：后端给的步骤里混进空条目、字段类型不对时，面板照样显示能显示的那几步。
 
-自测从 244 条扩到 **377 条**（后端 274 / 真渲染 44 / 卡片状态 35 / 逆境 9 / 打包 11 / 样式与文案 4），一条命令全跑完：`npm run test:all`。
+自测从 244 条扩到 **395 条**（后端 282 / 真渲染 44 / 卡片状态 45 / 逆境 9 / 打包 11 / 样式与文案 4），一条命令全跑完：`npm run test:all`。
 
 ### 4.26 v0.11.2：标题直接写工具名，不写「调用了工具」（新）
 
@@ -741,9 +752,9 @@ npm run release             # 打包 → 建 GitHub Release（tag = v版本号�
 
 | 跑什么 | 断言 | 管什么 |
 | --- | --- | --- |
-| `node harness.mjs` | 274 | 后端：记账、轮次、压缩提示词、批量、队列、开关落盘 |
+| `node harness.mjs` | 282 | 后端：记账、轮次、压缩提示词、批量、队列、开关落盘 |
 | `node .testbed/render-test.mjs` | 44 | 真浏览器渲染（jsdom + React）：点开、卡片、设置页、存档、无障碍 |
-| `node .testbed/render-states.mjs` | 35 | 卡片状态：排队第几位、讲失败的原因、合并讲、深色切过去、空的一轮 |
+| `node .testbed/render-states.mjs` | 45 | 卡片状态：排队第几位、讲失败的原因、合并讲、深色切过去、空的一轮 |
 | `node .testbed/offline-test.mjs` | 9 | 逆境：后端没起、接口 500、重复挂载、空数据 |
 | `node .testbed/pack-test.mjs` | 11 | 发行包：真的 `npm pack` 一份拆开验，必需文件在、没夹带测试床、没有 BOM、版本一致 |
 | `node .testbed/lint.mjs` | 4 | 样式重复选择器、写完没用的变量、CSS 占比、界面混英文 |
@@ -756,7 +767,7 @@ npm run test:all
 
 `.testbed/` 只在本机跑，不进发行包（`.gitignore` 已忽略），装包的人拿到的东西和这些测试无关。
 
-### 后端断言（271 条）
+### 后端断言（282 条）
 
 用假 ctx 跑 **271 条**断言：历史补账、messageId→轮次定位、工具人话标签、原文（含参数/返回）随卡返回、失败标红、
 

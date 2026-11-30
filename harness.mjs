@@ -1879,6 +1879,50 @@ check(
   closedStream.close()
 }
 
+// 31b) 排队管理：暂停 / 清空 / 手动排序（暂停后手动排两步，再一看就都在队里）
+await hit('/process-lens/api/config', 'POST', { liveExplain: true })
+pushPlainTurn(42, 2)
+await settle(1)
+await hit('/process-lens/api/queue', 'POST', { session: SESSION_ID, action: 'pause' })
+await hit('/process-lens/api/explain', 'POST', { session: SESSION_ID, turn: 42, steps: [1, 2] })
+await settle(1)
+const pausedSnap = await hit('/process-lens/api/snapshot?session=' + SESSION_ID + '&turn=42')
+const queueNow = pausedSnap.json?.data?.queue
+check('能暂停排队', queueNow?.paused === true, queueNow?.paused)
+check(
+  '暂停时新任务只在队里等，不偷偷开跑',
+  Array.isArray(queueNow?.items) && queueNow.items.length === 2,
+  queueNow?.items?.length,
+)
+const pausedLatest = await hit('/process-lens/api/latest?session=' + SESSION_ID)
+check('暂停时槽位一个都没占上', Number(pausedLatest.json.working) === 0, pausedLatest.json.working)
+
+const keysReversed = (queueNow?.items ?? []).map((item) => item.key).reverse()
+const ordered = await hit('/process-lens/api/queue', 'POST', {
+  session: SESSION_ID,
+  action: 'order',
+  keys: keysReversed,
+})
+check(
+  '手动规划后按新顺序排',
+  keysReversed.length === 2 &&
+    JSON.stringify((ordered.json?.items ?? []).map((item) => item.key)) === JSON.stringify(keysReversed),
+  (ordered.json?.items ?? []).map((item) => item.step),
+)
+
+const cleared = await hit('/process-lens/api/queue', 'POST', { session: SESSION_ID, action: 'clear' })
+check('清空排队后队里没东西', (cleared.json?.items ?? []).length === 0, cleared.json?.items?.length)
+const clearedSnap = await hit('/process-lens/api/snapshot?session=' + SESSION_ID + '&turn=42')
+const backToIdle = (clearedSnap.json?.data?.steps ?? []).every((card) => card.explain !== 'queued')
+check('清空后卡片退回「待生成」', backToIdle, (clearedSnap.json?.data?.steps ?? []).map((card) => card.explain))
+
+const resumed = await hit('/process-lens/api/queue', 'POST', { session: SESSION_ID, action: 'resume' })
+check('能继续排队', resumed.json?.paused === false, resumed.json?.paused)
+await settle(2)
+const unknown = await hit('/process-lens/api/queue', 'POST', { session: SESSION_ID, action: 'nope' })
+check('不认识的操作会明着拒', unknown.status === 400, unknown.status)
+await hit('/process-lens/api/config', 'POST', { liveExplain: false })
+
 // 32) 会话挤出去时，messageId 索引表跟着一起收
 {
   for (let index = 0; index < 40; index += 1) {
