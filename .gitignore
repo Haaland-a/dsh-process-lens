@@ -28,3 +28,6 @@ coverage/
 # harness 临时 profile
 .tmp-profile/
 client.js.bak-*
+
+# 自测床（jsdom / react，不进包）
+.testbed/

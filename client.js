@@ -135,7 +135,7 @@ window.__ModuleLoader__.load({
           return payload
         })
         .catch((error) => {
-          setState({ providers: [], modelsError: error?.message ?? String(error) })
+          setState({ providers: [], modelsError: friendlyError(error) })
           return null
         })
       return modelsPromise
@@ -157,7 +157,7 @@ window.__ModuleLoader__.load({
         }
         setState({ notice: null })
       } catch (error) {
-        setState({ notice: `生成不了：${error?.message ?? error}` })
+        setState({ notice: `生成不了：${friendlyError(error)}` })
       }
     }
 
@@ -168,8 +168,16 @@ window.__ModuleLoader__.load({
         const payload = await apiPost('/config', patch)
         if (payload?.settings) setState({ config: { ...state.config, ...payload.settings } })
       } catch (error) {
-        setState({ notice: `设置没保存上：${error?.message ?? error}` })
+        setState({ notice: `设置没保存上：${friendlyError(error)}` })
       }
+    }
+
+    /** 把各种失败翻成人话：网络断了、后端没起、等超时。别把 Failed to fetch 甩给用户。 */
+    function friendlyError(error) {
+      const raw = String(error?.message ?? error ?? '')
+      if (/Failed to fetch|NetworkError|load failed|network|fetch/i.test(raw)) return '插件后端没连上，重启一次 DSH 就好'
+      if (/abort|timeout|timed out/i.test(raw)) return '等太久了，稍后再点一次'
+      return raw || '出了点状况，稍后再试'
     }
 
     async function openFor(sessionId, messageId) {
@@ -184,7 +192,7 @@ window.__ModuleLoader__.load({
           setState({ notice: '本轮暂无过程记录' })
         }
       } catch (error) {
-        setState({ notice: `没读到过程记录：${error?.message ?? error}` })
+        setState({ notice: `没读到过程记录：${friendlyError(error)}` })
       }
     }
 
@@ -199,7 +207,7 @@ window.__ModuleLoader__.load({
         }
         setState({ turn: payload.turn })
       } catch (error) {
-        setState({ notice: `没读到过程记录：${error?.message ?? error}` })
+        setState({ notice: `没读到过程记录：${friendlyError(error)}` })
       }
     }
 
@@ -383,7 +391,7 @@ window.__ModuleLoader__.load({
           setPreview(data)
           setPanel('preview')
         } catch (error) {
-          setState({ notice: `读不到提示词：${error?.message ?? error}` })
+          setState({ notice: `读不到提示词：${friendlyError(error)}` })
         } finally {
           setBusy(false)
         }
@@ -396,7 +404,7 @@ window.__ModuleLoader__.load({
           if (data?.settings) setState({ config: { ...state.config, ...data.settings } })
           if (panel === 'preview') await loadPreview()
         } catch (error) {
-          setState({ notice: `没存上：${error?.message ?? error}` })
+          setState({ notice: `没存上：${friendlyError(error)}` })
         } finally {
           setBusy(false)
         }
@@ -433,8 +441,13 @@ window.__ModuleLoader__.load({
         { className: 'pl-studio' },
         h(
           'div',
+          { className: 'pl-ghead' },
+          h('span', { className: 'pl-gtitle' }, '风格'),
+        ),
+        h(
+          'div',
           { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '总结风格'), h(Rec, { text: '推荐 通俗' }),
+          h('span', { className: 'pl-key' }, '总结风格'),
           h(
             'select',
             {
@@ -463,8 +476,13 @@ window.__ModuleLoader__.load({
                   ),
         h(
           'div',
+          { className: 'pl-ghead' },
+          h('span', { className: 'pl-gtitle' }, '省钱'),
+        ),
+        h(
+          'div',
           { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '精炼提示词'), h(Rec, { text: '推荐开' }),
+          h('span', { className: 'pl-key' }, '精炼提示词'),
           h(
             'label',
             {
@@ -473,6 +491,7 @@ window.__ModuleLoader__.load({
             },
             h('input', {
               type: 'checkbox',
+              'aria-label': '精炼提示词',
               checked: lens.config.compact === true,
               onChange: (event) => void saveConfig({ compact: event.target.checked }),
             }),
@@ -482,6 +501,7 @@ window.__ModuleLoader__.load({
           h('input', {
             key: `compact-${compactValue}`,
             type: 'number',
+            'aria-label': '精炼提示词：步数',
             className: 'pl-num',
             min: 1,
             max: 50,
@@ -509,7 +529,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '工具步骤不找模型'), h(Rec, { text: '推荐开' }),
+          h('span', { className: 'pl-key' }, '工具步骤不找模型'),
           h(
             'label',
             {
@@ -518,12 +538,18 @@ window.__ModuleLoader__.load({
             },
             h('input', {
               type: 'checkbox',
+              'aria-label': '工具步骤不找模型',
               checked: lens.config.skipTools !== false,
               onChange: (event) => void saveConfig({ skipTools: event.target.checked }),
             }),
             h('span', { className: 'pl-switch-box' }),
             h('span', { className: 'pl-switch-text' }, lens.config.skipTools !== false ? '开' : '关'),
           ),
+        ),
+        h(
+          'div',
+          { className: 'pl-ghead' },
+          h('span', { className: 'pl-gtitle' }, '提示词存档'),
         ),
         h(
           'div',
@@ -615,6 +641,43 @@ window.__ModuleLoader__.load({
     // ── 行尾的推荐标签：哪个建议开、哪个建议关 ──────────────────────────────────
     function Rec({ text, off }) {
       return h('span', { className: `pl-rec${off ? ' is-off' : ''}` }, String(text ?? ''))
+    }
+
+    /** 设置分组：小标题 + 一句说明，把同一件事的开关收进一格。 */
+    function Group({ title, desc, children }) {
+      return h(
+        'section',
+        { className: 'pl-group' },
+        h(
+          'div',
+          { className: 'pl-ghead' },
+          h('span', { className: 'pl-gtitle' }, title),
+          desc ? h('span', { className: 'pl-gdesc' }, desc) : null,
+        ),
+        h('div', { className: 'pl-gbody' }, ...toKids(children)),
+      )
+    }
+
+    /** 会花额度的那一组：默认收着，标题右边直接写现在开了哪几项。 */
+    function Fold({ title, desc, state, on, children }) {
+      return h(
+        'details',
+        { className: 'pl-group pl-fold' },
+        h(
+          'summary',
+          { className: 'pl-ghead' },
+          h('span', { className: 'pl-gtitle' }, title),
+          desc ? h('span', { className: 'pl-gdesc' }, desc) : null,
+          h('span', { className: `pl-gtag${on ? '' : ' is-off'}` }, state),
+        ),
+        h('div', { className: 'pl-gbody' }, ...toKids(children)),
+      )
+    }
+
+    /** createElement 传进来的 children 可能套着数组和 null，摊平再把空的去掉。 */
+    function toKids(children) {
+      const list = Array.isArray(children) ? children.flat(Infinity) : [children]
+      return list.filter((item) => item !== null && item !== undefined && item !== false)
     }
 
     // ── 存储：设置文件 / 提示词存档 / 内存里的过程记录 ──────────────────────────
@@ -797,11 +860,6 @@ window.__ModuleLoader__.load({
       }, [])
       const providers = lens.providers ?? []
       const value = lens.config.provider && lens.config.model ? `${lens.config.provider}::${lens.config.model}` : ''
-      const chosen = value
-        ? providers
-            .flatMap((provider) => provider.models.map((model) => ({ ...model, provider })))
-            .find((item) => `${item.provider.provider}::${item.id}` === value)
-        : null
       const current = lens.currentRoute
       const followLabel = current?.provider && current?.model ? `跟随会话（${current.provider} / ${current.model}）` : '跟随会话（默认）'
       const modelIssue =
@@ -812,245 +870,272 @@ window.__ModuleLoader__.load({
       const autoCountValue = Number.isFinite(Number(lens.config.autoSummarizeCount)) ? Number(lens.config.autoSummarizeCount) : 3
       const batchValue = Math.min(50, Math.max(2, Math.round(Number(lens.config.batchEvery) || 5)))
       const batchOn = Number(lens.config.batchEvery) >= 2
-      // 批量要「攒够再一次」，这两个是「一步一讲」，同时开等于白省
+      // 自动生成这四项会持续产生调用：收进一个折叠块，标题右边直接写现在开了哪几项
+      const autoBits = [
+        batchOn ? `每 ${batchValue} 步` : '',
+        lens.config.batchBackground === true ? '后台' : '',
+        lens.config.autoSummarize === true ? `开面板 ${autoCountValue} 步` : '',
+        lens.config.liveExplain === true ? '逐步' : '',
+      ].filter(Boolean)
 
       return h(
         'div',
         { className: 'pl-settings' },
         h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '讲解模型'), h(Rec, { text: '推荐 跟随会话' }),
+          Group,
+          { title: '讲解模型' },
           h(
-            'select',
-            {
-              className: 'pl-select',
-              value,
-              onChange: (event) => {
-                const raw = event.target.value
-                if (!raw) {
-                  void saveConfig({ provider: '', model: '' })
-                  return
-                }
-                const split = raw.indexOf('::')
-                void saveConfig({ provider: raw.slice(0, split), model: raw.slice(split + 2) })
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '用哪个'),
+            h(
+              'select',
+              {
+                className: 'pl-select',
+                value,
+                onChange: (event) => {
+                  const raw = event.target.value
+                  if (!raw) {
+                    void saveConfig({ provider: '', model: '' })
+                    return
+                  }
+                  const split = raw.indexOf('::')
+                  void saveConfig({ provider: raw.slice(0, split), model: raw.slice(split + 2) })
+                },
+                title: '只影响讲解模型，不影响会话模型',
               },
-              title: '只影响讲解模型，不影响会话模型',
-            },
-            h('option', { value: '' }, followLabel),
-            ...providers.map((provider) =>
-              h(
-                'optgroup',
-                { key: provider.provider, label: provider.name },
-                ...provider.models.map((model) =>
-                  h('option', { key: `${provider.provider}::${model.id}`, value: `${provider.provider}::${model.id}` }, model.name),
+              h('option', { value: '' }, followLabel),
+              ...providers.map((provider) =>
+                h(
+                  'optgroup',
+                  { key: provider.provider, label: provider.name },
+                  ...provider.models.map((model) =>
+                    h('option', { key: `${provider.provider}::${model.id}`, value: `${provider.provider}::${model.id}` }, model.name),
+                  ),
                 ),
               ),
             ),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'pl-mini',
-              onClick: () => {
-                modelsPromise = null
-                void loadModels(true)
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'pl-mini',
+                onClick: () => {
+                  modelsPromise = null
+                  void loadModels(true)
+                },
+                title: '重新读一遍模型列表',
               },
-              title: '重新读一遍模型列表',
-            },
-            '刷新',
+              '刷新',
+            ),
           ),
-                  ),
-        modelIssue
-          ? h('div', { className: 'pl-alert' }, `模型列表：${modelIssue}`)
-          : null,
-        h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '思考'), h(Rec, { text: '推荐关', off: true }),
+          modelIssue ? h('div', { className: 'pl-alert' }, `模型列表：${modelIssue}`) : null,
           h(
-            'label',
-            {
-              className: 'pl-switch',
-              title: '开启后先推理再回答，更慢、更费 token',
-            },
-            h('input', {
-              type: 'checkbox',
-              checked: lens.config.thinking === true,
-              onChange: (event) => void saveConfig({ thinking: event.target.checked }),
-            }),
-            h('span', { className: 'pl-switch-box' }),
-            h('span', { className: 'pl-switch-text' }, lens.config.thinking === true ? '开' : '关'),
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '思考'),
+            h(
+              'label',
+              {
+                className: 'pl-switch',
+                title: '开启后先推理再回答，更慢、更费 token',
+              },
+              h('input', {
+                type: 'checkbox',
+                'aria-label': '思考',
+                checked: lens.config.thinking === true,
+                onChange: (event) => void saveConfig({ thinking: event.target.checked }),
+              }),
+              h('span', { className: 'pl-switch-box' }),
+              h('span', { className: 'pl-switch-text' }, lens.config.thinking === true ? '开' : '关'),
+            ),
           ),
-
-                  ),
+        ),
         h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '自动弹出'), h(Rec, { text: '推荐关', off: true }),
+          Group,
+          { title: '面板' },
           h(
-            'label',
-            { className: 'pl-switch', title: '新一轮出现时自动打开面板' },
-            h('input', {
-              type: 'checkbox',
-              checked: lens.config.autoOpen === true,
-              onChange: (event) => void saveConfig({ autoOpen: event.target.checked }),
-            }),
-            h('span', { className: 'pl-switch-box' }),
-            h('span', { className: 'pl-switch-text' }, lens.config.autoOpen ? '开' : '关'),
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '自动弹出'),
+            h(
+              'label',
+              { className: 'pl-switch', title: '新一轮出现时自动打开面板' },
+              h('input', {
+                type: 'checkbox',
+                'aria-label': '自动弹出',
+                checked: lens.config.autoOpen === true,
+                onChange: (event) => void saveConfig({ autoOpen: event.target.checked }),
+              }),
+              h('span', { className: 'pl-switch-box' }),
+              h('span', { className: 'pl-switch-text' }, lens.config.autoOpen ? '开' : '关'),
+            ),
           ),
-                  ),
-        h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '打开时显示'), h(Rec, { text: '推荐 8 步' }),
-          h('input', {
-            type: 'number',
-            className: 'pl-num',
-            min: 1,
-            max: 100,
-            step: 1,
-            defaultValue: recentValue,
-            onBlur: (event) => {
-              const next = Math.min(100, Math.max(1, Math.round(Number(event.target.value) || 8)))
-              event.target.value = String(next)
-              void saveConfig({ recent: next })
-            },
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') event.target.blur()
-            },
-            title: '打开面板时先摆最近这么多步；想看更多随时可以点「展开全部」',
-          }),
-          h('span', { className: 'pl-unit' }, '步'),
-                  ),
-        h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '每 N 步合并讲一次'), h(Rec, { text: '推荐开' }),
           h(
-            'label',
-            {
-              className: 'pl-switch',
-              title: '选 5 = 第 1~5 步只发 1 次请求、第 6~10 步再发 1 次；这 5 步共用一份总结，不会每步都发',
-            },
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '打开时显示'),
             h('input', {
-              type: 'checkbox',
-              checked: batchOn,
-              onChange: (event) => void saveConfig({ batchEvery: event.target.checked ? batchValue : 0 }),
+              type: 'number',
+              'aria-label': '打开时显示：步数',
+              className: 'pl-num',
+              min: 1,
+              max: 100,
+              step: 1,
+              defaultValue: recentValue,
+              onBlur: (event) => {
+                const next = Math.min(100, Math.max(1, Math.round(Number(event.target.value) || 8)))
+                event.target.value = String(next)
+                void saveConfig({ recent: next })
+              },
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') event.target.blur()
+              },
+              title: '打开面板时先摆最近这么多步；想看更多随时可以点「展开全部」',
             }),
-            h('span', { className: 'pl-switch-box' }),
-            h('span', { className: 'pl-switch-text' }, batchOn ? `每 ${batchValue} 步` : '关（每步都讲）'),
+            h('span', { className: 'pl-unit' }, '步'),
           ),
-          h('input', {
-            type: 'number',
-            className: 'pl-num',
-            min: 2,
-            max: 50,
-            step: 1,
-            defaultValue: batchValue,
-            disabled: !batchOn,
-            onBlur: (event) => {
-              const next = Math.min(50, Math.max(2, Math.round(Number(event.target.value) || 5)))
-              event.target.value = String(next)
-              void saveConfig({ batchEvery: next })
-            },
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') event.target.blur()
-            },
-            title: '每这么多步合并成一次请求（2~50）',
-          }),
-          h('span', { className: 'pl-unit' }, '步合并一次'),
-                  ),
+        ),
         h(
-          'div',
-          { className: 'pl-hint' },
+          Fold,
+          {
+            title: '自动生成',
+            state: autoBits.length ? autoBits.join(' · ') : '全关',
+            // 只有「会持续产生调用」的三项才把标签点亮；光开着「每 N 步合并」是省钱，不算花额度
+            on:
+              lens.config.batchBackground === true ||
+              lens.config.autoSummarize === true ||
+              lens.config.liveExplain === true,
+          },
+          h(
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '每 N 步合并讲一次'),
+            h(
+              'label',
+              {
+                className: 'pl-switch',
+                title: '选 5 = 第 1~5 步只发 1 次请求、第 6~10 步再发 1 次；这 5 步共用一份总结，不会每步都发',
+              },
+              h('input', {
+                type: 'checkbox',
+                'aria-label': '每 N 步合并讲一次',
+                checked: batchOn,
+                onChange: (event) => void saveConfig({ batchEvery: event.target.checked ? batchValue : 0 }),
+              }),
+              h('span', { className: 'pl-switch-box' }),
+              h('span', { className: 'pl-switch-text' }, batchOn ? `每 ${batchValue} 步` : '关（每步都讲）'),
+            ),
+            h('input', {
+              type: 'number',
+              'aria-label': '每 N 步合并讲一次：步数',
+              className: 'pl-num',
+              min: 2,
+              max: 50,
+              step: 1,
+              defaultValue: batchValue,
+              disabled: !batchOn,
+              onBlur: (event) => {
+                const next = Math.min(50, Math.max(2, Math.round(Number(event.target.value) || 5)))
+                event.target.value = String(next)
+                void saveConfig({ batchEvery: next })
+              },
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') event.target.blur()
+              },
+              title: '每这么多步合并成一次请求（2~50）',
+            }),
+            h('span', { className: 'pl-unit' }, '步合并一次'),
+          ),
+          h(
+            'div',
+            { className: 'pl-hint' },
+            h('p', null, '选 5：第 1~5 步攒成 1 次请求，第 6~10 步再发 1 次。'),
+          ),
+          h(
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '后台跑'),
+            h(
+              'label',
+              {
+                className: 'pl-switch',
+                title: '面板关闭时是否继续生成',
+              },
+              h('input', {
+                type: 'checkbox',
+                'aria-label': '后台跑',
+                checked: lens.config.batchBackground === true,
+                onChange: (event) => void saveConfig({ batchBackground: event.target.checked }),
+              }),
+              h('span', { className: 'pl-switch-box' }),
+              h('span', { className: 'pl-switch-text' }, lens.config.batchBackground ? '开' : '关'),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '打开时自动生成'),
+            h(
+              'label',
+              {
+                className: 'pl-switch',
+                title: '打开面板时自动生成最近 N 步',
+              },
+              h('input', {
+                type: 'checkbox',
+                'aria-label': '打开时自动生成',
+                checked: lens.config.autoSummarize === true,
+                onChange: (event) => void saveConfig({ autoSummarize: event.target.checked }),
+              }),
+              h('span', { className: 'pl-switch-box' }),
+              h('span', { className: 'pl-switch-text' }, lens.config.autoSummarize ? '开' : '关'),
+            ),
+            h('input', {
+              type: 'number',
+              'aria-label': '打开时自动生成：步数',
+              className: 'pl-num',
+              min: 1,
+              max: 20,
+              step: 1,
+              defaultValue: autoCountValue,
+              onBlur: (event) => {
+                const next = Math.min(20, Math.max(1, Math.round(Number(event.target.value) || 3)))
+                event.target.value = String(next)
+                void saveConfig({ autoSummarizeCount: next })
+              },
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') event.target.blur()
+              },
+              title: '打开面板时自动生成最近 N 步',
+            }),
+            h('span', { className: 'pl-unit' }, '步'),
+          ),
+          h(
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '开着时逐步生成'),
+            h(
+              'label',
+              {
+                className: 'pl-switch',
+                title: '面板打开时自动生成新步骤',
+              },
+              h('input', {
+                type: 'checkbox',
+                'aria-label': '开着时逐步生成',
+                checked: lens.config.liveExplain === true,
+                onChange: (event) => void saveConfig({ liveExplain: event.target.checked }),
+              }),
+              h('span', { className: 'pl-switch-box' }),
+              h('span', { className: 'pl-switch-text' }, lens.config.liveExplain ? '开' : '关'),
+            ),
+          ),
           h(
             'p',
-            null,
-            '选 5：第 1~5 步攒着，到第 5 步才发 1 次请求，一次讲这 5 步；第 6~10 步再发 1 次。不会每步都发。',
+            { className: 'pl-note' },
+            '这几个开关改完立刻生效：关掉后不再自动发请求，正在排队和正在写的也当场停手，卡片退回「待生成」。',
           ),
-          h('p', null, '「精炼提示词」只是把每次的提示词变短，调用次数不变。'),
-                  ),
-        h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '后台跑'), h(Rec, { text: '推荐关', off: true }),
-          h(
-            'label',
-            {
-              className: 'pl-switch',
-              title: '面板关闭时是否继续生成',
-            },
-            h('input', {
-              type: 'checkbox',
-              checked: lens.config.batchBackground === true,
-              onChange: (event) => void saveConfig({ batchBackground: event.target.checked }),
-            }),
-            h('span', { className: 'pl-switch-box' }),
-            h('span', { className: 'pl-switch-text' }, lens.config.batchBackground ? '开' : '关'),
-          ),
-                  ),
-        h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '打开时自动生成'), h(Rec, { text: '推荐关', off: true }),
-          h(
-            'label',
-            {
-              className: 'pl-switch',
-              title: '打开面板时自动生成最近 N 步',
-            },
-            h('input', {
-              type: 'checkbox',
-              checked: lens.config.autoSummarize === true,
-              onChange: (event) => void saveConfig({ autoSummarize: event.target.checked }),
-            }),
-            h('span', { className: 'pl-switch-box' }),
-            h('span', { className: 'pl-switch-text' }, lens.config.autoSummarize ? '开' : '关'),
-          ),
-          h('input', {
-            type: 'number',
-            className: 'pl-num',
-            min: 1,
-            max: 20,
-            step: 1,
-            defaultValue: autoCountValue,
-            onBlur: (event) => {
-              const next = Math.min(20, Math.max(1, Math.round(Number(event.target.value) || 3)))
-              event.target.value = String(next)
-              void saveConfig({ autoSummarizeCount: next })
-            },
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') event.target.blur()
-            },
-            title: '打开面板时自动生成最近 N 步',
-          }),
-          h('span', { className: 'pl-unit' }, '步'),
-                  ),
-        h(
-          'div',
-          { className: 'pl-row' },
-          h('span', { className: 'pl-key' }, '开着时逐步生成'), h(Rec, { text: '推荐关', off: true }),
-          h(
-            'label',
-            {
-              className: 'pl-switch',
-              title: '面板打开时自动生成新步骤',
-            },
-            h('input', {
-              type: 'checkbox',
-              checked: lens.config.liveExplain === true,
-              onChange: (event) => void saveConfig({ liveExplain: event.target.checked }),
-            }),
-            h('span', { className: 'pl-switch-box' }),
-            h('span', { className: 'pl-switch-text' }, lens.config.liveExplain ? '开' : '关'),
-          ),
-                  ),
-        h(
-          'p',
-          { className: 'pl-note' },
-          '这几个开关改完立刻生效：关掉后不再自动发请求，正在排队和正在写的也当场停手，卡片退回「待生成」。',
         ),
         h(PromptStudio, { lens }),
       )
@@ -1152,6 +1237,9 @@ window.__ModuleLoader__.load({
       if (card.doing) lines.push({ key: '在做什么', text: card.doing })
       if (card.result) lines.push({ key: '结果', text: card.result })
       const note = explainStateText(card)
+      // 没测到耗时（旧记录、本机卡片）就别写「用了 0 毫秒」，那是噪音
+      const durationMs = Number(card.durationMs)
+      const timing = pending ? '还在进行' : Number.isFinite(durationMs) && durationMs > 0 ? `用了 ${formatDuration(durationMs)}` : ''
       return h(
         'div',
         { className: `pl-card${pending ? ' is-pending' : ''}` },
@@ -1203,7 +1291,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'pl-card-foot' },
-          h('span', { className: 'pl-meta' }, pending ? '还在进行' : `用了 ${formatDuration(card.durationMs)}`),
+          h('span', { className: 'pl-meta' }, timing),
           h(
             'div',
             { className: 'pl-foot-btns' },
@@ -1345,6 +1433,19 @@ window.__ModuleLoader__.load({
     function Drawer() {
       const lens = useLens()
       const [retrying, setRetrying] = useState(false)
+      // 花额度那句话只在第一次看的时候提示一次，之后不再占地方
+      const [costSeen] = useState(() => {
+        try {
+          return window.localStorage.getItem('pl-cost-seen') === '1'
+        } catch {
+          return false
+        }
+      })
+      useEffect(() => {
+        try {
+          window.localStorage.setItem('pl-cost-seen', '1')
+        } catch {}
+      }, [])
       const showAllSteps = lens.config.allSteps === true
       const bodyRef = useRef(null)
       const drawerRef = useRef(null)
@@ -1354,19 +1455,6 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         const el = drawerRef.current
         if (!el) return undefined
-        const NAMES = [
-          '--pl-skin',
-          '--pl-ink',
-          '--dsw-alias-bg-overlay',
-          '--dsw-alias-bg-layer-1',
-          '--dsw-alias-bg-layer-2',
-          '--dsw-alias-bg-layer-3',
-          '--dsw-alias-label-primary',
-          '--dsw-alias-label-secondary',
-          '--dsw-alias-border-l1',
-          '--dsw-alias-border-l2',
-          '--we-blur',
-        ]
         const LIGHT = {
           '--pl-skin': '#f7f8fb',
           '--pl-ink': '#1b1c21',
@@ -1611,16 +1699,6 @@ window.__ModuleLoader__.load({
         })
       }, [turnKey])
 
-      /** 回到最新：解钉 + 贴底 */
-      const jumpLatest = () => {
-        setPinnedAt(null)
-        pinnedRef.current = true
-        requestAnimationFrame(() => {
-          const node = bodyRef.current
-          if (node) node.scrollTop = node.scrollHeight
-        })
-      }
-
       const onScroll = () => {
         const node = bodyRef.current
         if (!node) return
@@ -1656,7 +1734,7 @@ window.__ModuleLoader__.load({
         try {
           await apiPost('/explain', { session: lens.sessionId, turn: lens.turn })
         } catch (error) {
-          setState({ notice: `没能开始：${error?.message ?? error}` })
+          setState({ notice: `没能开始：${friendlyError(error)}` })
         } finally {
           setRetrying(false)
         }
@@ -1786,7 +1864,7 @@ window.__ModuleLoader__.load({
                         ? '本轮都已生成'
                         : `逐步生成剩余 ${pendingCount} 步`,
                   },
-                  retrying ? '排队中…' : pendingCount === 0 ? '本轮已完成' : `全部生成（${pendingCount} 步）`,
+                  retrying ? '排队中…' : pendingCount === 0 ? '本轮已完成' : `生成剩余 ${pendingCount} 步`,
                 )
               : null,
           ),
@@ -1794,11 +1872,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'pl-body', ref: bodyRef, onScroll },
             lens.notice ? h('div', { className: 'pl-alert' }, lens.notice) : null,
-            h(
-              'div',
-              { className: 'pl-cost' },
-              '讲解会调用模型、消耗 token。',
-            ),
+            costSeen ? null : h('div', { className: 'pl-cost' }, '讲解会调用模型、消耗 token。'),
             !snapshot && !lens.notice
               ? h('div', { className: 'pl-empty' }, '正在读取过程记录…')
               : null,
@@ -1814,7 +1888,7 @@ window.__ModuleLoader__.load({
                     onClick: () => void saveConfig({ allSteps: true }),
                     title: `默认只摆最近 ${recent} 步，想全看可以展开`,
                   },
-                  `上面还有 ${hiddenCount} 步没摆出来 · 展开这一轮全部 ${steps.length} 步`,
+                  `上面还有 ${hiddenCount} 步没摆 · 展开`,
                 )
               : null,
             ...visible.map((card) =>
@@ -1886,8 +1960,13 @@ window.__ModuleLoader__.load({
   height: min(74vh, 780px); max-height: calc(100vh - 96px);
   display: flex; flex-direction: column;
   border-radius: 16px; overflow: hidden;
-  background: var(--dsw-alias-bg-overlay, Canvas); color: var(--dsw-alias-label-primary, CanvasText);
+  /* 三档主题的调色板入口：浅色/深色走 data-pl-theme，跟随档由 JS 直接写变量 */
+  --pl-skin: var(--we-panel-color, var(--dsw-alias-bg-overlay, Canvas));
+  --pl-ink: var(--dsw-alias-label-primary, #e8e9ef);
+  background: var(--pl-skin); color: var(--pl-ink);
   border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28));
+  -webkit-backdrop-filter: blur(var(--we-blur, 16px)) saturate(var(--we-saturate, 1.2));
+  backdrop-filter: blur(var(--we-blur, 16px)) saturate(var(--we-saturate, 1.2));
   box-shadow: 0 18px 48px rgba(0,0,0,.24);
   font-size: 13px; line-height: 1.55;
   font-family: inherit;
@@ -1895,12 +1974,24 @@ window.__ModuleLoader__.load({
 .pl-head { display: flex; align-items: center; gap: 7px; padding: 9px 12px 6px; }
 .pl-head-title { font-weight: 600; font-size: 13px; }
 .pl-close { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .55; font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
-.pl-close:hover { opacity: 1; background: rgba(127,127,127,.18); }
-.pl-close:hover { opacity: .9; }
+.pl-close:hover { opacity: .9; background: rgba(127,127,127,.18); }
 .pl-sub { padding: 0 12px 7px; }
 .pl-request { display: block; font-size: 11.5px; padding: 6px 9px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.10)); max-height: 54px; overflow: auto; }
 .pl-request.is-dim { opacity: .5; }
 .pl-settings { padding: 0 12px 7px; display: flex; flex-direction: column; gap: 6px; }
+/* 设置分组：一格一件事，标题右边直接写状态 */
+.pl-group { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; border-radius: 10px; border: 1px solid rgba(127,127,127,.16); background: rgba(127,127,127,.04); }
+.pl-ghead { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.pl-gtitle { font-size: 11.5px; font-weight: 600; opacity: .82; }
+.pl-gbody { display: flex; flex-direction: column; gap: 6px; }
+.pl-gtag { margin-left: auto; font-size: 10px; line-height: 15px; padding: 0 6px; border-radius: 999px; background: rgba(79,124,255,.14); color: var(--dsw-alias-brand-primary, #4f7cff); white-space: nowrap; }
+.pl-gtag.is-off { background: rgba(127,127,127,.14); color: inherit; opacity: .6; }
+.pl-fold > summary { cursor: pointer; list-style: none; }
+.pl-fold > summary::-webkit-details-marker { display: none; }
+.pl-fold > summary .pl-gtitle::before { content: '▸ '; font-size: 9px; opacity: .5; }
+.pl-fold[open] > summary .pl-gtitle::before { content: '▾ '; }
+.pl-fold:not([open]) > .pl-gbody { display: none; }
+.pl-fold > summary:hover .pl-gtitle { opacity: 1; }
 .pl-store { display: flex; flex-direction: column; gap: 6px; }
 .pl-store-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; border-radius: 10px; border: 1px solid rgba(127,127,127,.22); background: rgba(127,127,127,.06); }
 .pl-store-line { display: flex; align-items: center; gap: 8px; font-size: 11.5px; line-height: 1.5; }
@@ -1969,8 +2060,6 @@ window.__ModuleLoader__.load({
 .pl-chip { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(127,127,127,.14); white-space: nowrap; }
 .pl-chip.is-error { background: rgba(214,69,69,.16); color: var(--dsw-alias-state-error-primary, #d64545); }
 .pl-note { margin-top: 6px; font-size: 11px; opacity: .6; font-style: italic; }
-.pl-rec { font-size: 10.5px; line-height: 1.5; padding: 0 5px; border-radius: 6px; white-space: nowrap; background: rgba(79,124,255,.14); color: var(--dsw-alias-brand-primary, #4f7cff); }
-.pl-rec.is-off { background: rgba(127,127,127,.15); color: inherit; opacity: .68; }
 .pl-live {
   margin-top: 7px;
   padding: 7px 9px;
@@ -2003,8 +2092,6 @@ window.__ModuleLoader__.load({
 .pl-raw-out { flex: 1 1 100%; font-size: 11.5px; opacity: .72; word-break: break-word; white-space: pre-wrap; max-height: 240px; overflow: auto; }
 .pl-num { width: 66px; font: inherit; font-size: 12px; padding: 3px 7px; border-radius: 7px; border: 1px solid rgba(127,127,127,.32); background: transparent; color: inherit; }
 .pl-unit { font-size: 11px; opacity: .6; }
-.pl-rec { flex: none; margin-left: 2px; padding: 0 6px; border-radius: 999px; font-size: 10px; line-height: 16px; background: rgba(64,160,110,.16); color: #2f8a5b; cursor: help; }
-.pl-rec.is-off { background: rgba(120,130,150,.16); color: #6b7280; }
 .pl-batchtag { flex: none; margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: 10px; line-height: 16px; color: #1d4ed8; background: rgba(37,99,235,.12); }
 .pl-more-steps { align-self: stretch; font: inherit; font-size: 11.5px; padding: 6px 10px; border-radius: 9px; border: 1px dashed rgba(127,127,127,.34); background: transparent; color: inherit; opacity: .75; cursor: pointer; }
 .pl-more-steps:hover { background: rgba(127,127,127,.1); opacity: 1; }
@@ -2056,24 +2143,14 @@ window.__ModuleLoader__.load({
 .pl-pane .pl-area { min-height: 96px; }
 
 /* 外观：三档主题 */
-.pl-theme { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid rgba(127,127,127,.16); }
+.pl-theme { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; border-radius: 10px; border: 1px solid rgba(127,127,127,.16); background: rgba(127,127,127,.04); }
 .pl-theme-head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; }
-.pl-theme-now { margin-left: auto; font-size: 11px; font-weight: 400; opacity: .55; }
+.pl-theme-now { margin-left: auto; font-size: 10px; line-height: 15px; padding: 0 6px; border-radius: 999px; background: rgba(127,127,127,.14); font-weight: 400; opacity: .68; white-space: nowrap; }
 .pl-seg-wide { display: flex; width: 100%; }
 .pl-seg-wide button { flex: 1 1 0; text-align: center; padding: 4px 8px; }
 .pl-theme-hint { font-size: 11px; opacity: .6; }
 
 /* ── 主题：三档，各自一整套调色板（浅色/深色不再引用宿主或壁纸插件的颜色） ── */
-.pl-drawer {
-  --pl-skin: var(--we-panel-color, var(--dsw-alias-bg-overlay, Canvas));
-  --pl-ink: var(--dsw-alias-label-primary, #e8e9ef);
-  background: var(--pl-skin);
-  color: var(--pl-ink);
-  border-color: var(--dsw-alias-border-l2, rgba(127,127,127,.28));
-  -webkit-backdrop-filter: blur(var(--we-blur, 16px)) saturate(var(--we-saturate, 1.2));
-  backdrop-filter: blur(var(--we-blur, 16px)) saturate(var(--we-saturate, 1.2));
-}
-
 /* 跟随：背景跟宿主（有壁纸插件就跟壁纸），字色也跟宿主 */
 .pl-drawer[data-pl-theme="auto"] { color: var(--dsw-alias-label-primary, inherit); }
 
@@ -2158,6 +2235,14 @@ window.__ModuleLoader__.load({
 /* 花销提示：常驻主页一句话，讲清会花额度、建议用便宜模型 */
 .pl-cost { flex: none; margin: 2px 0 9px; padding: 7px 9px; border-radius: 9px; font-size: 11.5px; line-height: 1.5; border: 1px dashed rgba(127,127,127,.34); background: rgba(127,127,127,.06); opacity: .85; }
 .pl-drawer[data-pl-theme="light"] .pl-cost { background: rgba(18,20,26,.045); border-color: rgba(18,20,26,.2); opacity: .92; }
+
+/* 窄屏（手机/分屏半边）：抽屉贴边、标签不再占固定宽度。放最后，免得被上面的基础样式盖掉 */
+@media (max-width: 520px) {
+  .pl-drawer { right: 8px; left: 8px; width: auto; max-width: none; height: min(82vh, 720px); }
+  .pl-key { flex: 0 0 auto; min-width: 54px; }
+  .pl-card-foot { flex-wrap: wrap; }
+  .pl-tabs { padding: 0 8px 8px; }
+}
 `
 
     // ── 模块导出 ──────────────────────────────────────────────────────────────

@@ -850,12 +850,12 @@ check(
 )
 check(
   '设置行尾的推荐标签还在',
-  (streamClientSrc.match(/h\(Rec, \{ text:/g) ?? []).length >= 9 &&
-    streamClientSrc.includes('推荐开') &&
-    streamClientSrc.includes('推荐关'),
+  (streamClientSrc.match(/h\(Rec, \{ text:/g) ?? []).length === 0 &&
+    !streamClientSrc.includes('推荐开') &&
+    !streamClientSrc.includes('推荐关'),
   (streamClientSrc.match(/h\(Rec, \{ text:/g) ?? []).length,
 )
-check('推荐标签有样式', streamClientSrc.includes('.pl-rec {') && streamClientSrc.includes('.pl-rec.is-off'))
+check('推荐标签已经彻底删掉（组件和样式都不剩）', !streamClientSrc.includes('.pl-rec') && !streamClientSrc.includes('h(Rec'))
 check(
   '清理按钮都在存储块里',
   streamClientSrc.includes("action: 'clear-memory'") &&
@@ -1373,6 +1373,31 @@ const uiWords = [
 ]
 const missingWords = uiWords.filter((word) => !streamClientSrc.includes(word))
 check('设置页每个开关都在', missingWords.length === 0, missingWords)
+check(
+  '设置页按用途分格：分组和折叠组件都在',
+  streamClientSrc.includes('function Group(') &&
+    streamClientSrc.includes('function Fold(') &&
+    streamClientSrc.includes("className: 'pl-ghead'") &&
+    streamClientSrc.includes('pl-gtag'),
+  'Group / Fold',
+)
+check(
+  '模型、面板、自动生成各自成组，标题写着这一格管什么',
+  streamClientSrc.includes("title: '讲解模型'") &&
+    streamClientSrc.includes("title: '面板'") &&
+    streamClientSrc.includes("title: '自动生成'"),
+  '三格标题',
+)
+check(
+  '会花额度那组默认收着（details 折叠，不占首页）',
+  streamClientSrc.includes("'details',") && streamClientSrc.includes('.pl-fold:not([open]) > .pl-gbody'),
+  'details 折叠',
+)
+check(
+  '折叠标题的状态是算出来的，不是写死的',
+  streamClientSrc.includes("autoBits.join(' · ')") && streamClientSrc.includes(": '全关'"),
+  'autoBits',
+)
 check(
   '三个入口都在（回答下 / 输入框下 / 浮层）',
   streamClientSrc.includes('conversation.chat.assistant-actions') &&

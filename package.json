@@ -72,6 +72,10 @@
   },
   "scripts": {
     "test": "node harness.mjs",
+    "test:ui": "node .testbed/render-test.mjs",
+    "test:offline": "node .testbed/offline-test.mjs",
+    "test:lint": "node .testbed/lint.mjs",
+    "test:all": "node harness.mjs && node .testbed/render-test.mjs && node .testbed/offline-test.mjs && node .testbed/lint.mjs",
     "release": "node scripts/publish.mjs"
   }
 }

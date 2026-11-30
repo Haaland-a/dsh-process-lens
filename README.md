@@ -3,7 +3,7 @@
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-4f7cff)](https://github.com/Haaland-a/dsh-process-lens)
 [![version](https://img.shields.io/badge/version-0.11.2-2ea043)](./package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![self test](https://img.shields.io/badge/self--test-244%2F244-2ea043)](./harness.mjs)
+[![self test](https://img.shields.io/badge/self--test-296%2F296-2ea043)](./harness.mjs)
 
 把 AI 干活的每一步摊开给你看：**原文点一下就看全文**（不花额度），**人话解说按需生成**（点哪步才讲哪步），**用哪个模型讲由你单独挑**。
 
@@ -722,11 +722,26 @@ npm run release             # 打包 → 建 GitHub Release（tag = v版本号�
 
 ## 六、自测
 
+四套，各测各的，全都离线、不花额度：
+
+| 跑什么 | 断言 | 管什么 |
+| --- | --- | --- |
+| `node harness.mjs` | 248 | 后端：记账、轮次、压缩提示词、批量、队列、开关落盘 |
+| `node .testbed/render-test.mjs` | 37 | 真浏览器渲染（jsdom + React）：点开、卡片、设置页、存档、无障碍 |
+| `node .testbed/offline-test.mjs` | 7 | 逆境：后端没起、接口 500、重复挂载、空数据 |
+| `node .testbed/lint.mjs` | 4 | 样式重复选择器、写完没用的变量、CSS 占比、界面混英文 |
+
+一条命令全跑完：
+
 ```bash
-node harness.mjs
+npm run test:all
 ```
 
-用假 ctx 跑 **240 条**断言：历史补账、messageId→轮次定位、工具人话标签、原文（含参数/返回）随卡返回、失败标红、
+`.testbed/` 只在本机跑，不进发行包（`.gitignore` 已忽略），装包的人拿到的东西和这些测试无关。
+
+### 后端断言（248 条）
+
+用假 ctx 跑 **248 条**断言：历史补账、messageId→轮次定位、工具人话标签、原文（含参数/返回）随卡返回、失败标红、
 
 以及 6 条前端静态断言（新步骤不挤掉正在读的卡、钉住时不拽滚动条、往上翻/展开原文会钉住、吸顶条已删（改成静默钉住）、换轮恢复跟随）、
 「只连流不点 = 0 次模型调用」、显式点讲才 1 次且用插件自己选的模型、讲失败会标 `failed` 并推流、
