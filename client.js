@@ -84,6 +84,23 @@ window.__ModuleLoader__.load({
     // ── 接口 ──────────────────────────────────────────────────────────────────
 
     /** 把 HTTP 状态码翻成人话，别让用户看到 403 这种字眼。 */
+    /** 提示词预览的头一行：后端字段可能缺，缺了就用现算的，别把 undefined 印在界面上 */
+    function previewHead(preview) {
+      const system = String(preview?.system ?? '')
+      const user = String(preview?.user ?? '')
+      const chars = Number.isFinite(Number(preview?.chars)) ? Number(preview.chars) : system.length + user.length
+      const fullChars = Number.isFinite(Number(preview?.fullChars)) ? Number(preview.fullChars) : chars
+      const styleName = String(preview?.styleName ?? '').trim() || '默认'
+      const compactCount = Number.isFinite(Number(preview?.compactCount)) ? Number(preview.compactCount) : 0
+      let text = `发给模型的提示词 · 共 ${chars} 字 · 风格：${styleName}`
+      if (preview?.compact) {
+        text += compactCount ? ` · 精炼提示词已开（最近 ${compactCount} 步骨架）` : ' · 精炼提示词已开'
+        if (fullChars > chars) text += ` · 不省是 ${fullChars} 字，实际省了 ${Math.round((1 - chars / fullChars) * 100)}%`
+        if (preview?.compactUsed === false) text += ' · 未压缩'
+      }
+      return text
+    }
+
     /** 快照从后端/SSE 来，字段可能缺、可能被别的版本写坏：进抽屉前先把废的步骤剔掉 */
     function safeSteps(list) {
       return Array.isArray(list)
@@ -586,14 +603,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'pl-pre-head' },
-                `发给模型的提示词 · 共 ${preview.chars} 字 · 风格：${preview.styleName}` +
-                  (preview.compact ? ` · 精炼提示词已开（最近 ${preview.compactCount} 步骨架）` : '') +
-                  (preview.compact && preview.fullChars > preview.chars
-                    ? ` · 不省是 ${preview.fullChars} 字，实际省了 ${Math.round((1 - preview.chars / preview.fullChars) * 100)}%`
-                    : '') +
-                  (preview.compact && preview.compactUsed === false
-                    ? ' · 未压缩'
-                    : ''),
+                previewHead(preview),
               ),
               h('div', { className: 'pl-pre-label' }, '一、系统提示（角色 + 三行格式）'),
               h('pre', { className: 'pl-pre' }, preview.system),
