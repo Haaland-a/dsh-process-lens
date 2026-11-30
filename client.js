@@ -38,6 +38,7 @@ window.__ModuleLoader__.load({
         autoSummarize: false,
         autoSummarizeCount: 3,
         liveExplain: false,
+        backfill: false,
         batchEvery: 5,
         batchBackground: false,
         style: 'plain',
@@ -955,6 +956,7 @@ window.__ModuleLoader__.load({
         lens.config.batchBackground === true ? '后台' : '',
         lens.config.autoSummarize === true ? `开面板 ${autoCountValue} 步` : '',
         lens.config.liveExplain === true ? '逐步' : '',
+        lens.config.backfill === true ? '从头补齐' : '',
       ].filter(Boolean)
 
       return h(
@@ -1211,9 +1213,29 @@ window.__ModuleLoader__.load({
             ),
           ),
           h(
+            'div',
+            { className: 'pl-row' },
+            h('span', { className: 'pl-key' }, '从头补齐'),
+            h(
+              'label',
+              {
+                className: 'pl-switch',
+                title: '打开面板时把之前没讲过的步骤从第一步补起来；关着只讲从现在这一步开始的',
+              },
+              h('input', {
+                type: 'checkbox',
+                'aria-label': '从头补齐',
+                checked: lens.config.backfill === true,
+                onChange: (event) => void saveConfig({ backfill: event.target.checked }),
+              }),
+              h('span', { className: 'pl-switch-box' }),
+              h('span', { className: 'pl-switch-text' }, lens.config.backfill ? '开' : '关'),
+            ),
+          ),
+          h(
             'p',
             { className: 'pl-note' },
-            '这几个开关改完立刻生效：关掉后不再自动发请求，正在排队和正在写的也当场停手，卡片退回「待生成」。',
+            '这几个开关改完立刻生效：关掉后不再自动发请求，正在排队和正在写的也当场停手，卡片退回「待生成」。默认从当前这一步往前讲，「从头补齐」开着才回到第一步。',
           ),
         ),
         h(PromptStudio, { lens }),
@@ -1746,10 +1768,13 @@ window.__ModuleLoader__.load({
         const key = `${lens.sessionId}:${lens.turn}`
         if (autoDoneRef.current === key) return
         const count = Math.min(20, Math.max(1, Math.round(Number(lens.config.autoSummarizeCount) || 3)))
-        const targets = cards
-          .filter((card) => card.explain !== 'done' && card.explain !== 'queued' && card.explain !== 'running')
-          .slice(-count)
-          .map((card) => card.step)
+        const pool = cards.filter(
+          (card) => card.explain !== 'done' && card.explain !== 'queued' && card.explain !== 'running',
+        )
+        // 「从头补齐」开着就从第一步往上补；关着只讲最近这几步（从当前步骤开始）
+        const targets = (lens.config.backfill === true ? pool.slice(0, count) : pool.slice(-count)).map(
+          (card) => card.step,
+        )
         if (targets.length === 0) return
         autoDoneRef.current = key
         void explainSteps(lens.sessionId, lens.turn, targets)
@@ -1767,14 +1792,18 @@ window.__ModuleLoader__.load({
         const cards = snapshot?.steps ?? []
         if (cards.length === 0) return
         const scope = `${lens.sessionId}:${lens.turn}`
-        const seen = liveSeenRef.current
+        let seen = liveSeenRef.current
         if (!seen || seen.scope !== scope) {
-          liveSeenRef.current = {
+          // 「从头补齐」开着：基线是空的，打开面板就把以前没讲过的步骤从第一步补起来
+          const backfill = lens.config.backfill === true
+          // 注意：先赋值给 seen 再走下面的过滤，否则空基线会一路变成 seen.steps 的 null 崩溃
+          seen = {
             scope,
             // 只把「已经做完」的步记成基线：打开时正在跑的那一步，跑完照样自动讲
-            steps: new Set(cards.filter((card) => card.status === 'done').map((card) => card.step)),
+            steps: new Set(backfill ? [] : cards.filter((card) => card.status === 'done').map((card) => card.step)),
           }
-          return
+          liveSeenRef.current = seen
+          if (!backfill) return
         }
         const idle = (card) => card.explain === undefined || card.explain === null || card.explain === 'idle'
         const fresh = cards.filter((card) => !seen.steps.has(card.step) && card.status === 'done' && idle(card))
@@ -1782,8 +1811,17 @@ window.__ModuleLoader__.load({
           if (card.status === 'done' && !idle(card)) seen.steps.add(card.step)
         }
         if (fresh.length === 0) return
-        for (const card of fresh) seen.steps.add(card.step)
-        void explainSteps(lens.sessionId, lens.turn, fresh.slice(-2).map((card) => card.step))
+        let batch = fresh.slice(-2)
+        if (lens.config.backfill === true) {
+          // 从头补：先讲最早的两步，下一批接着往下走，别一上来把整轮都排满
+          batch = fresh.slice(0, 2)
+          for (const card of batch) seen.steps.add(card.step)
+        } else {
+          // 没补的留在原地（还是「待生成」），别偷偷记成已讲
+          batch = fresh
+          for (const card of batch) seen.steps.add(card.step)
+        }
+        void explainSteps(lens.sessionId, lens.turn, batch.slice(0, 2).map((card) => card.step))
       }, [
         lens.open,
         lens.tab,
@@ -1793,6 +1831,7 @@ window.__ModuleLoader__.load({
         lens.snapshotKey,
         lens.config.liveExplain,
         lens.config.batchEvery,
+        lens.config.backfill,
       ])
 
       const turnKey = `${state.sessionId ?? ''}:${state.turn ?? ''}`

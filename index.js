@@ -60,6 +60,8 @@ const DEFAULTS = Object.freeze({
   /** 打开面板时自动讲最近几步（花额度，默认关） */
   autoSummarize: false,
   autoSummarizeCount: 3,
+  // 打开面板时把以前的步骤也补起来（默认只讲从现在开始的）
+  backfill: false,
   /** 面板停在过程页时，每出现新的一步就自动讲（花额度，默认关） */
   liveExplain: false,
   /** 省 token++：每 N 步只调一次模型，一次把这 N 步一起总结（0/1 = 关） */
@@ -726,6 +728,7 @@ export function apply(ctx) {
       recent: settings.recent,
       autoSummarize: settings.autoSummarize === true,
       autoSummarizeCount: settings.autoSummarizeCount,
+      backfill: settings.backfill === true,
       liveExplain: settings.liveExplain === true,
       batchEvery: Math.min(50, Math.max(0, Math.round(Number(settings.batchEvery) || 0))),
       batchBackground: settings.batchBackground === true,
@@ -1960,6 +1963,7 @@ export function apply(ctx) {
         if (Number.isFinite(Number(body.recent))) settings.recent = Math.min(100, Math.max(0, Math.round(Number(body.recent))))
         if (typeof body.autoSummarize === 'boolean') settings.autoSummarize = body.autoSummarize
         if (typeof body.liveExplain === 'boolean') settings.liveExplain = body.liveExplain
+        if (typeof body.backfill === 'boolean') settings.backfill = body.backfill
         if (Number.isFinite(Number(body.batchEvery)))
           settings.batchEvery = Math.min(50, Math.max(0, Math.round(Number(body.batchEvery))))
         if (typeof body.batchBackground === 'boolean') settings.batchBackground = body.batchBackground

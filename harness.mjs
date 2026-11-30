@@ -176,6 +176,17 @@ await hit('/process-lens/api/config', 'POST', { autoSummarizeCount: 99 })
 const clampAuto = await hit('/process-lens/api/config')
 check('自动讲步数上限 20', clampAuto.json?.settings?.autoSummarizeCount === 20, clampAuto.json?.settings?.autoSummarizeCount)
 await hit('/process-lens/api/config', 'POST', { autoSummarize: false, autoSummarizeCount: 3 })
+{
+  const before = await hit('/process-lens/api/config')
+  check('「从头补齐」默认是关的', before.json?.settings?.backfill === false, before.json?.settings?.backfill)
+  await hit('/process-lens/api/config', 'POST', { backfill: true })
+  const on = await hit('/process-lens/api/config')
+  check('「从头补齐」能存下来', on.json?.settings?.backfill === true, on.json?.settings?.backfill)
+  await hit('/process-lens/api/config', 'POST', { backfill: 'yes' })
+  const bad = await hit('/process-lens/api/config')
+  check('「从头补齐」只认 true/false，乱写的当没改', bad.json?.settings?.backfill === true, bad.json?.settings?.backfill)
+  await hit('/process-lens/api/config', 'POST', { backfill: false })
+}
 const models = await hit('/process-lens/api/models')
 check('模型目录能列出来', models.json?.providers?.[0]?.models?.[0]?.id === 'chat', models.json?.providers)
 check('会告诉前端会话现在用的哪个模型', models.json?.current?.model === 'chat', models.json?.current)
@@ -480,8 +491,9 @@ check(
 check(
   '刚打开不补讲历史，只讲之后的新步',
   clientSrc.includes("cards.filter((card) => card.status === 'done').map((card) => card.step)") &&
-    clientSrc.includes('fresh.slice(-2).map((card) => card.step)'),
-  '基线只记做完的步 + 每次最多 2 步',
+    clientSrc.includes('batch.slice(0, 2).map((card) => card.step)') &&
+    clientSrc.includes('fresh.slice(0, 2)'),
+  '基线只记做完的步 + 每次最多 2 步 + 补历史时从最早开始',
 )
 check(
   '「省 token++」是「每 N 步发一次」，客户端有开关和步数',
