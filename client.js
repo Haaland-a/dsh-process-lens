@@ -1656,8 +1656,17 @@ window.__ModuleLoader__.load({
         source.addEventListener('snap', onSnap)
         source.addEventListener('card', onCard)
         source.addEventListener('turn', onTurn)
+        // 连不上就一直「正在重连…」会骗人：连着几次都失败（或者浏览器已经放弃重试），
+        // 就明说该刷新了，别让人盯着一个永远不会动的转圈等
+        let failed = 0
         source.onerror = () => {
           if (!alive) return
+          failed += 1
+          const dead = source.readyState === 2
+          if (dead || failed >= 5) {
+            setState({ notice: '跟插件的连接断了：刷新一次页面（Ctrl+R）试试' })
+            return
+          }
           setState({ notice: '正在重连…' })
         }
         return () => {
