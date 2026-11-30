@@ -75,8 +75,9 @@
     "test:ui": "node .testbed/render-test.mjs",
     "test:states": "node .testbed/render-states.mjs",
     "test:offline": "node .testbed/offline-test.mjs",
+    "test:pack": "node .testbed/pack-test.mjs",
     "test:lint": "node .testbed/lint.mjs",
-    "test:all": "node harness.mjs && node .testbed/render-test.mjs && node .testbed/render-states.mjs && node .testbed/offline-test.mjs && node .testbed/lint.mjs",
+    "test:all": "node harness.mjs && node .testbed/render-test.mjs && node .testbed/render-states.mjs && node .testbed/offline-test.mjs && node .testbed/lint.mjs && node .testbed/pack-test.mjs",
     "release": "node scripts/publish.mjs"
   }
 }

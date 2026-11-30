@@ -31,3 +31,6 @@ client.js.bak-*
 
 # 自测床（jsdom / react，不进包）
 .testbed/
+
+# 打包自测的临时目录
+.tmp-pack/
