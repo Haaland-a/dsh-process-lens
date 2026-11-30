@@ -757,6 +757,19 @@ export function apply(ctx) {
     }
   }
 
+  /** 某个会话的记录被清掉：只通知这个会话开着的面板 */
+  function tellGone(sessionId) {
+    const prefix = `${String(sessionId)}:`
+    for (const one of subscribers.keys()) {
+      if (!one.startsWith(prefix)) continue
+      for (const client of [...(subscribers.get(one) ?? [])]) {
+        try {
+          client.send('gone', {})
+        } catch {}
+      }
+    }
+  }
+
   function pushCard(sessionId, turn, step) {
     const record = sessions.get(String(sessionId))?.turns.get(turn)
     if (!record) return
@@ -2150,10 +2163,19 @@ export function apply(ctx) {
         } else if (action === 'clear-session') {
           const key = String(body.session ?? '')
           if (key) {
+            tellGone(key)
             sessions.delete(key)
             messageTurns.delete(key)
           }
         } else if (action === 'clear-memory') {
+          // 先告诉开着的面板「记录没了」，不然界面还挂着已经不存在的那几步
+          for (const one of subscribers.keys()) {
+            for (const client of [...(subscribers.get(one) ?? [])]) {
+              try {
+                client.send('gone', {})
+              } catch {}
+            }
+          }
           sessions.clear()
           messageTurns.clear()
         } else if (action === 'reset-settings') {

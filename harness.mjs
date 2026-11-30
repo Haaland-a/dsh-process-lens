@@ -1837,6 +1837,36 @@ check(
   check('只问会话时仍然给最新一轮', Number(asked.json?.turn) > 0 && !asked.json?.unknownMessage, String(asked.json?.turn))
 }
 
+// 31.8) 记录被清掉：开着的面板要收到 gone，别继续挂着已经不存在的步骤
+{
+  const GONE_SESSION = 'sess-gone'
+  listeners.get('session/event')?.(
+    { id: GONE_SESSION },
+    {
+      type: 'turn/start',
+      time: 940000,
+      data: { turn: 1 },
+    },
+  )
+  const goneStream = openStream(`/process-lens/stream?session=${GONE_SESSION}&turn=1`)
+  const closedStream = openStream(`/process-lens/stream?session=${SESSION_ID}&turn=1`)
+  const goneBefore = goneStream.writes.length
+  const closedBefore = closedStream.writes.length
+  await hit('/process-lens/api/storage', 'POST', { action: 'clear-session', session: GONE_SESSION })
+  check(
+    '清掉记录时开着的面板会收到 gone',
+    goneStream.writes.slice(goneBefore).some((chunk) => chunk.includes('event: gone')),
+    goneStream.writes.slice(goneBefore).join(' | ').slice(0, 120),
+  )
+  check(
+    '别的会话的面板不会被顺手清空',
+    !closedStream.writes.slice(closedBefore).some((chunk) => chunk.includes('event: gone')),
+    closedStream.writes.slice(closedBefore).join(' | ').slice(0, 120),
+  )
+  goneStream.close()
+  closedStream.close()
+}
+
 // 32) 会话挤出去时，messageId 索引表跟着一起收
 {
   for (let index = 0; index < 40; index += 1) {

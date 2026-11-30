@@ -1680,7 +1680,13 @@ window.__ModuleLoader__.load({
           } catch {}
         }
 
+        const onGone = () => {
+          if (!alive) return
+          setState({ snapshot: null, notice: '这一轮的过程记录已经被清掉了（设置里点过「全部清掉」）' })
+        }
+
         source.addEventListener('snap', onSnap)
+        source.addEventListener('gone', onGone)
         source.addEventListener('card', onCard)
         source.addEventListener('turn', onTurn)
         // 连不上就一直「正在重连…」会骗人：连着几次都失败（或者浏览器已经放弃重试），
@@ -1701,6 +1707,7 @@ window.__ModuleLoader__.load({
           source.removeEventListener('snap', onSnap)
           source.removeEventListener('card', onCard)
           source.removeEventListener('turn', onTurn)
+          source.removeEventListener('gone', onGone)
           source.close()
         }
       }, [lens.open, lens.sessionId, lens.turn])

@@ -3,7 +3,7 @@
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-4f7cff)](https://github.com/Haaland-a/dsh-process-lens)
 [![version](https://img.shields.io/badge/version-0.11.3-2ea043)](./package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![self test](https://img.shields.io/badge/self--test-358%2F358-2ea043)](./harness.mjs)
+[![self test](https://img.shields.io/badge/self--test-361%2F361-2ea043)](./harness.mjs)
 
 把 AI 干活的每一步摊开给你看：**原文点一下就看全文**（不花额度），**人话解说按需生成**（点哪步才讲哪步），**用哪个模型讲由你单独挑**。
 
@@ -503,7 +503,7 @@ glob=按名字找文件、web_search=上网搜、todo_write=列待办），省�
 - **存档有条数上限**：最多 50 份，满了会说「先删几份再存」，不再无声地把设置文件撑大；手改坏的名字/正文也会补成字符串，界面上不冒 `undefined`。
 - **脏数据不再白屏**：后端给的步骤里混进空条目、字段类型不对时，面板照样显示能显示的那几步。
 
-自测从 244 条扩到 **358 条**（后端 269 / 真渲染 44 / 卡片状态 21 / 逆境 9 / 打包 11 / 样式与文案 4），一条命令全跑完：`npm run test:all`。
+自测从 244 条扩到 **361 条**（后端 271 / 真渲染 44 / 卡片状态 22 / 逆境 9 / 打包 11 / 样式与文案 4），一条命令全跑完：`npm run test:all`。
 
 ### 4.26 v0.11.2：标题直接写工具名，不写「调用了工具」（新）
 
@@ -741,9 +741,9 @@ npm run release             # 打包 → 建 GitHub Release（tag = v版本号�
 
 | 跑什么 | 断言 | 管什么 |
 | --- | --- | --- |
-| `node harness.mjs` | 269 | 后端：记账、轮次、压缩提示词、批量、队列、开关落盘 |
+| `node harness.mjs` | 271 | 后端：记账、轮次、压缩提示词、批量、队列、开关落盘 |
 | `node .testbed/render-test.mjs` | 44 | 真浏览器渲染（jsdom + React）：点开、卡片、设置页、存档、无障碍 |
-| `node .testbed/render-states.mjs` | 21 | 卡片状态：排队第几位、讲失败的原因、合并讲、深色切过去、空的一轮 |
+| `node .testbed/render-states.mjs` | 22 | 卡片状态：排队第几位、讲失败的原因、合并讲、深色切过去、空的一轮 |
 | `node .testbed/offline-test.mjs` | 9 | 逆境：后端没起、接口 500、重复挂载、空数据 |
 | `node .testbed/pack-test.mjs` | 11 | 发行包：真的 `npm pack` 一份拆开验，必需文件在、没夹带测试床、没有 BOM、版本一致 |
 | `node .testbed/lint.mjs` | 4 | 样式重复选择器、写完没用的变量、CSS 占比、界面混英文 |
@@ -756,9 +756,9 @@ npm run test:all
 
 `.testbed/` 只在本机跑，不进发行包（`.gitignore` 已忽略），装包的人拿到的东西和这些测试无关。
 
-### 后端断言（269 条）
+### 后端断言（271 条）
 
-用假 ctx 跑 **269 条**断言：历史补账、messageId→轮次定位、工具人话标签、原文（含参数/返回）随卡返回、失败标红、
+用假 ctx 跑 **271 条**断言：历史补账、messageId→轮次定位、工具人话标签、原文（含参数/返回）随卡返回、失败标红、
 
 以及 6 条前端静态断言（新步骤不挤掉正在读的卡、钉住时不拽滚动条、往上翻/展开原文会钉住、吸顶条已删（改成静默钉住）、换轮恢复跟随）、
 「只连流不点 = 0 次模型调用」、显式点讲才 1 次且用插件自己选的模型、讲失败会标 `failed` 并推流、
