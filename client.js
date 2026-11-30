@@ -1743,6 +1743,10 @@ window.__ModuleLoader__.load({
       if (!lens.open) return null
 
       const snapshot = lens.snapshotKey === `${lens.sessionId}:${lens.turn}` ? lens.snapshot : null
+      // 你当时让 AI 干的那句话：后端可能给字符串，也可能给 { prompt }，两种都得显示
+      const rawRequest = snapshot?.request
+      const requestText =
+        typeof rawRequest === 'string' ? rawRequest.trim() : String(rawRequest?.prompt ?? '').trim()
       const steps = snapshot?.steps ?? []
       const finished = snapshot?.status === 'done'
         // 本机写的那几步（只调了工具）不算「还没生成」，不然按钮会骗人
@@ -1873,11 +1877,18 @@ window.__ModuleLoader__.load({
             { className: 'pl-body', ref: bodyRef, onScroll },
             lens.notice ? h('div', { className: 'pl-alert' }, lens.notice) : null,
             costSeen ? null : h('div', { className: 'pl-cost' }, '讲解会调用模型、消耗 token。'),
+            requestText
+              ? h(
+                  'div',
+                  { key: 'req', className: 'pl-request', title: requestText },
+                  requestText.length > 400 ? `${requestText.slice(0, 400)}…` : requestText,
+                )
+              : null,
             !snapshot && !lens.notice
               ? h('div', { className: 'pl-empty' }, '正在读取过程记录…')
               : null,
             snapshot && steps.length === 0
-              ? h('div', { className: 'pl-empty' }, '暂无步骤')
+              ? h('div', { className: 'pl-empty' }, '这一轮还没记到步骤')
               : null,
             hiddenCount > 0
               ? h(
