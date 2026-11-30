@@ -1782,6 +1782,20 @@ check(
   check('超长正文只在内存里留节选', storedAnswer.length > 0 && storedAnswer.length <= 20001, `${storedAnswer.length} 字`)
 }
 
+// 31.5) 性能：500 步的一轮，反复取整轮快照不能越取越慢
+{
+  const rounds = 30
+  const startedAt = Date.now()
+  let lastLength = 0
+  for (let index = 0; index < rounds; index += 1) {
+    const snap = await hit(`/process-lens/api/snapshot?session=${SESSION_ID}&turn=91`)
+    lastLength = (snap.json?.data?.steps ?? snap.json?.steps ?? []).length
+  }
+  const perRound = (Date.now() - startedAt) / rounds
+  check('500 步的一轮取快照仍然很快（每次 < 120ms）', perRound < 120, `平均 ${perRound.toFixed(1)}ms`)
+  check('反复取快照不会把步数取丢', lastLength > 400, `最后一次 ${lastLength} 步`)
+}
+
 // 32) 会话挤出去时，messageId 索引表跟着一起收
 {
   for (let index = 0; index < 40; index += 1) {
