@@ -1796,6 +1796,30 @@ check(
   check('反复取快照不会把步数取丢', lastLength > 400, `最后一次 ${lastLength} 步`)
 }
 
+// 31.6) 一次点一批步骤：合成一个请求，工具步也不会被「工具步不找模型」挡掉
+{
+  const BATCH_TURN = 93
+  pushEvent({ type: 'turn/start', time: 930000, data: { turn: BATCH_TURN } })
+  for (let index = 1; index <= 4; index += 1) {
+    pushEvent({ type: 'step/start', time: 930000 + index, data: { turn: BATCH_TURN, step: index, title: 'read' } })
+    pushEvent({ type: 'tool/start', time: 930000 + index, data: { turn: BATCH_TURN, step: index, tool: 'read' } })
+    pushEvent({ type: 'step/end', time: 930000 + index, data: { turn: BATCH_TURN, step: index } })
+  }
+  const batch = await hit('/process-lens/api/explain', 'POST', { session: SESSION_ID, turn: BATCH_TURN, steps: [2, 4] })
+  const batchSteps = batch.json?.steps ?? []
+  check('批量点讲解只发一个请求就能排上两步', batchSteps.length === 2 && batchSteps.includes(2) && batchSteps.includes(4), JSON.stringify(batchSteps))
+  const afterBatch = await hit(`/process-lens/api/snapshot?session=${SESSION_ID}&turn=${BATCH_TURN}`)
+  const rows = afterBatch.json?.data?.steps ?? afterBatch.json?.steps ?? []
+  const picked = rows.filter((row) => row.step === 2 || row.step === 4)
+  check(
+    '手动点的工具步不会被「工具步不找模型」跳掉',
+    picked.length === 2 && picked.every((row) => row.explain === 'queued' || row.explain === 'running' || row.explain === 'done'),
+    JSON.stringify(picked.map((row) => [row.step, row.explain])),
+  )
+  const untouched = rows.filter((row) => row.step === 1 || row.step === 3)
+  check('没点的那两步不会被顺手讲掉', untouched.every((row) => row.explain !== 'queued' && row.explain !== 'running'), JSON.stringify(untouched.map((row) => [row.step, row.explain])))
+}
+
 // 32) 会话挤出去时，messageId 索引表跟着一起收
 {
   for (let index = 0; index < 40; index += 1) {

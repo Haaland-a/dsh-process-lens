@@ -179,8 +179,11 @@ window.__ModuleLoader__.load({
       try {
         if (list.length === 0) {
           await apiPost('/explain', { session: sessionId, turn, replay, preset, priority })
+        } else if (list.length === 1) {
+          await apiPost('/explain', { session: sessionId, turn, step: list[0], replay, preset, priority })
         } else {
-          for (const one of list) await apiPost('/explain', { session: sessionId, turn, step: one, replay, preset, priority })
+          // 一批步骤合成一个请求：几十步也不用等几十次往返
+          await apiPost('/explain', { session: sessionId, turn, steps: list, replay, preset, priority })
         }
         setState({ notice: null })
       } catch (error) {

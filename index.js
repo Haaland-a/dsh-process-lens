@@ -2024,19 +2024,26 @@ export function apply(ctx) {
         const again = body.replay === true
         const priority = body.priority === true
         const only = body.step === undefined ? null : Number(body.step)
+        // 一次点一步 / 一次点一批都行：批量走 body.steps，省得界面发几十个请求
+        const many = Array.isArray(body.steps)
+          ? [...new Set(body.steps.map((item) => Number(item)))].filter((item) => Number.isFinite(item))
+          : null
         const targets =
-          only === null
-            ? [...record.steps.values()]
-                .filter((entry) => entry.explain !== 'done' && entry.explain !== 'running' && entry.explain !== 'queued')
-                .map((entry) => entry.step)
-            : [only]
+          many !== null
+            ? many
+            : only === null
+              ? [...record.steps.values()]
+                  .filter((entry) => entry.explain !== 'done' && entry.explain !== 'running' && entry.explain !== 'queued')
+                  .map((entry) => entry.step)
+              : [only]
         for (const step of targets) {
           const entry = record.steps.get(step)
           if (!entry) continue
           entry.explain = 'idle'
           entry.error = null
         }
-        for (const step of targets) enqueue(sessionId, turn, step, true, again, preset, priority, only !== null)
+        const manual = many !== null || only !== null
+        for (const step of targets) enqueue(sessionId, turn, step, true, again, preset, priority, manual)
         writeJson(res, 200, { ok: true, steps: targets })
         return
       }
