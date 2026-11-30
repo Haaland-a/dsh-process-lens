@@ -1,7 +1,7 @@
 # 过程讲解器（dsh-process-lens）
 
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-4f7cff)](https://github.com/Haaland-a/dsh-process-lens)
-[![version](https://img.shields.io/badge/version-0.11.2-2ea043)](./package.json)
+[![version](https://img.shields.io/badge/version-0.11.3-2ea043)](./package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 [![self test](https://img.shields.io/badge/self--test-343%2F343-2ea043)](./harness.mjs)
 
