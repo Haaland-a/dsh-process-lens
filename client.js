@@ -1649,10 +1649,12 @@ window.__ModuleLoader__.load({
           if (!alive || !data || typeof data !== 'object' || !Number.isFinite(Number(data.step))) return
           if (state.snapshotKey !== key || !state.snapshot) return
           const steps = [...(state.snapshot.steps ?? [])]
-          const index = steps.findIndex((item) => item.step === data.step)
-          if (index >= 0) steps[index] = data
-          else steps.push(data)
-          steps.sort((a, b) => a.step - b.step)
+          // 步号统一成数字再比：后端偶尔给的是字符串，直接 === 会认成新的一步，同一张卡冒两份
+          const stepNo = Number(data.step)
+          const index = steps.findIndex((item) => Number(item.step) === stepNo)
+          if (index >= 0) steps[index] = { ...data, step: stepNo }
+          else steps.push({ ...data, step: stepNo })
+          steps.sort((a, b) => Number(a.step) - Number(b.step))
           setState({ snapshot: { ...state.snapshot, steps } })
         }
         const mergeTurn = (data) => {
@@ -1860,6 +1862,9 @@ window.__ModuleLoader__.load({
       const finished = snapshot?.status === 'done'
         // 本机写的那几步（只调了工具）不算「还没生成」，不然按钮会骗人
         const pendingCount = steps.filter((card) => card.explain !== 'done' && card.explain !== 'skipped').length
+        // 点了「生成剩余」之后请求已经回来了，但卡片还在排队：按钮别立刻变回「生成剩余 N 步」，
+        // 否则看着像没点上
+        const queuedCount = steps.filter((card) => card.explain === 'queued' || card.explain === 'running').length
       // 「打开时显示最近 N 步」：N 从设置里来，0 表示一进来就全给
       const recent = Number.isFinite(Number(lens.config.recent)) ? Number(lens.config.recent) : 8
       const pinnedStep = pinnedAt && pinnedAt.key === `${lens.sessionId ?? ''}:${lens.turn ?? ''}` ? pinnedAt.step : null
@@ -1980,7 +1985,11 @@ window.__ModuleLoader__.load({
                         ? '本轮都已生成'
                         : `逐步生成剩余 ${pendingCount} 步`,
                   },
-                  retrying ? '排队中…' : pendingCount === 0 ? '本轮已完成' : `生成剩余 ${pendingCount} 步`,
+                  retrying || queuedCount > 0
+                    ? `排队中（${Math.max(queuedCount, 1)} 步）`
+                    : pendingCount === 0
+                      ? '本轮已完成'
+                      : `生成剩余 ${pendingCount} 步`,
                 )
               : null,
           ),
