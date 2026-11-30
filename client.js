@@ -371,6 +371,14 @@ window.__ModuleLoader__.load({
       const [draftName, setDraftName] = useState('')
       const [draftText, setDraftText] = useState('')
       const [editingId, setEditingId] = useState('')
+      /** 删存档要点两下：第一下只亮"确认？"，4 秒内再点才真删 */
+      const [armedDel, setArmedDel] = useState('')
+
+      useEffect(() => {
+        if (!armedDel) return undefined
+        const timer = setTimeout(() => setArmedDel(''), 4000)
+        return () => clearTimeout(timer)
+      }, [armedDel])
 
       const styles = lens.config.styles?.length
         ? lens.config.styles
@@ -631,8 +639,20 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', className: 'pl-mini', onClick: () => openDraft(item) }, '改'),
                   h(
                     'button',
-                    { type: 'button', className: 'pl-mini is-danger', onClick: () => void act('delete', { id: item.id }), disabled: busy },
-                    '删',
+                    {
+                      type: 'button',
+                      className: 'pl-mini is-danger',
+                      onClick: () => {
+                        if (armedDel !== item.id) {
+                          setArmedDel(item.id)
+                          return
+                        }
+                        setArmedDel('')
+                        void act('delete', { id: item.id })
+                      },
+                      disabled: busy,
+                    },
+                    armedDel === item.id ? '确认？' : '删',
                   ),
                 ),
               ),
@@ -691,7 +711,24 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = useState(false)
       const [busy, setBusy] = useState('')
       const [armed, setArmed] = useState(false)
+      /** 要删东西的按钮：点第一下只是亮个"确认"，4 秒内再点才真删 */
+      const [armedKey, setArmedKey] = useState('')
       const [error, setError] = useState('')
+
+      useEffect(() => {
+        if (!armedKey) return undefined
+        const timer = setTimeout(() => setArmedKey(''), 4000)
+        return () => clearTimeout(timer)
+      }, [armedKey])
+
+      const guard = (key, run) => {
+        if (armedKey !== key) {
+          setArmedKey(key)
+          return
+        }
+        setArmedKey('')
+        void run()
+      }
 
       useEffect(() => {
         if (!armed) return undefined
@@ -778,8 +815,13 @@ window.__ModuleLoader__.load({
                 prompts.length
                   ? h(
                       'button',
-                      { type: 'button', className: 'pl-mini is-danger', onClick: () => void act({ action: 'clear-prompts' }), disabled: busy === 'clear-prompts' },
-                      '全部删掉',
+                      {
+                        type: 'button',
+                        className: 'pl-mini is-danger',
+                        onClick: () => guard('clear-prompts', () => act({ action: 'clear-prompts' })),
+                        disabled: busy === 'clear-prompts',
+                      },
+                      armedKey === 'clear-prompts' ? '点一下确认' : '全部删掉',
                     )
                   : null,
               ),
@@ -795,8 +837,13 @@ window.__ModuleLoader__.load({
                         h('span', { className: 'pl-unit' }, `${item.chars} 字`),
                         h(
                           'button',
-                          { type: 'button', className: 'pl-mini is-danger', onClick: () => void act({ action: 'delete-prompt', id: item.id }), disabled: busy === 'delete-prompt' },
-                          '删',
+                          {
+                            type: 'button',
+                            className: 'pl-mini is-danger',
+                            onClick: () => guard(`delete-prompt:${item.id}`, () => act({ action: 'delete-prompt', id: item.id })),
+                            disabled: busy === 'delete-prompt',
+                          },
+                          armedKey === `delete-prompt:${item.id}` ? '确认？' : '删',
                         ),
                       ),
                     ),
@@ -813,8 +860,13 @@ window.__ModuleLoader__.load({
                 memory.sessions
                   ? h(
                       'button',
-                      { type: 'button', className: 'pl-mini is-danger', onClick: () => void act({ action: 'clear-memory' }), disabled: busy === 'clear-memory' },
-                      '全部清掉',
+                      {
+                        type: 'button',
+                        className: 'pl-mini is-danger',
+                        onClick: () => guard('clear-memory', () => act({ action: 'clear-memory' })),
+                        disabled: busy === 'clear-memory',
+                      },
+                      armedKey === 'clear-memory' ? '点一下确认' : '全部清掉',
                     )
                   : null,
               ),
@@ -1324,11 +1376,18 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'pl-mini pl-mini-ghost',
-                onClick: () => setPicking((prev) => !prev),
+                // 本机写的那几步：一次点就该找模型，不用先挑提示词（挑提示词是「重新生成」才需要）
+                onClick: () => {
+                  if (card.local) {
+                    onExplain?.(card.step)
+                    return
+                  }
+                  setPicking((prev) => !prev)
+                },
                 disabled: busy,
-                title: '选另一份提示词重新生成这一步',
+                title: card.local ? '这一步是本机按工具记录写的，点一下让模型重讲' : '选另一份提示词重新生成这一步',
               },
-              redoing ? '生成中…' : '重新生成',
+              redoing ? '生成中…' : card.local ? '让模型讲' : '重新生成',
             ),
           ),
         ),
