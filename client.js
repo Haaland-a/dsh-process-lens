@@ -641,11 +641,6 @@ window.__ModuleLoader__.load({
         h(Storage, {}),
       )
     }
-    // ── 行尾的推荐标签：哪个建议开、哪个建议关 ──────────────────────────────────
-    function Rec({ text, off }) {
-      return h('span', { className: `pl-rec${off ? ' is-off' : ''}` }, String(text ?? ''))
-    }
-
     /** 设置分组：小标题 + 一句说明，把同一件事的开关收进一格。 */
     function Group({ title, desc, children }) {
       return h(

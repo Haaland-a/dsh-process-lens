@@ -855,7 +855,11 @@ check(
     !streamClientSrc.includes('推荐关'),
   (streamClientSrc.match(/h\(Rec, \{ text:/g) ?? []).length,
 )
-check('推荐标签已经彻底删掉（组件和样式都不剩）', !streamClientSrc.includes('.pl-rec') && !streamClientSrc.includes('h(Rec'))
+check(
+  '推荐标签已经彻底删掉（组件和样式都不剩）',
+  !streamClientSrc.includes('pl-rec') && !streamClientSrc.includes('function Rec(') && !streamClientSrc.includes('h(Rec'),
+  'Rec',
+)
 check(
   '清理按钮都在存储块里',
   streamClientSrc.includes("action: 'clear-memory'") &&
