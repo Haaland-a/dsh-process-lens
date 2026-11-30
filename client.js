@@ -170,6 +170,9 @@ window.__ModuleLoader__.load({
       try {
         const payload = await apiPost('/config', patch)
         if (payload?.settings) setState({ config: { ...state.config, ...payload.settings } })
+        // 换了模型就把「现在用哪个模型」重新问一遍：不然标题后面那行还是旧的，
+        // 用户以为新模型已经生效，实际看到的是上一份
+        if ('provider' in patch || 'model' in patch) void loadModels(true)
       } catch (error) {
         setState({ notice: `设置没保存上：${friendlyError(error)}` })
       }
@@ -1801,6 +1804,10 @@ window.__ModuleLoader__.load({
 
       const snapshot = lens.snapshotKey === `${lens.sessionId}:${lens.turn}` ? lens.snapshot : null
       const settingsAlert = lens.configError ? `设置没读到：${lens.configError}` : null
+      // 讲解到底用哪个模型：设置里选的那个，直接在标题后面写出来
+      const routeTag = lens.currentRoute?.model
+        ? `${lens.currentRoute.provider ? `${lens.currentRoute.provider}/` : ''}${lens.currentRoute.model}`
+        : ''
       // 你当时让 AI 干的那句话：后端可能给字符串，也可能给 { prompt }，两种都得显示
       const rawRequest = snapshot?.request
       const requestText =
@@ -1841,6 +1848,9 @@ window.__ModuleLoader__.load({
               { className: 'pl-head-title' },
               lens.tab === 'settings' ? '设置' : '过程讲解',
             ),
+            routeTag
+              ? h('span', { className: 'pl-routetag', title: '讲解用这个模型（可在设置里换）' }, routeTag)
+              : null,
             h(
               'button',
               { type: 'button', className: 'pl-close', onClick: close, title: '关掉' },
@@ -2047,6 +2057,7 @@ window.__ModuleLoader__.load({
 .pl-close { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .55; font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
 .pl-close:hover { opacity: .9; background: rgba(127,127,127,.18); }
 .pl-sub { padding: 0 12px 7px; }
+.pl-routetag { display: inline-block; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; line-height: 1.5; padding: 1px 6px; border-radius: 999px; color: var(--dsw-alias-label-tertiary, rgba(127,127,127,.95)); background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.12)); }
 .pl-request { display: block; font-size: 11.5px; padding: 6px 9px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.10)); max-height: 54px; overflow: auto; }
 .pl-request.is-dim { opacity: .5; }
 .pl-settings { padding: 0 12px 7px; display: flex; flex-direction: column; gap: 6px; }
