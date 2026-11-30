@@ -3,7 +3,7 @@
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-4f7cff)](https://github.com/Haaland-a/dsh-process-lens)
 [![version](https://img.shields.io/badge/version-0.11.2-2ea043)](./package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![self test](https://img.shields.io/badge/self--test-320%2F320-2ea043)](./harness.mjs)
+[![self test](https://img.shields.io/badge/self--test-327%2F327-2ea043)](./harness.mjs)
 
 把 AI 干活的每一步摊开给你看：**原文点一下就看全文**（不花额度），**人话解说按需生成**（点哪步才讲哪步），**用哪个模型讲由你单独挑**。
 
@@ -726,10 +726,10 @@ npm run release             # 打包 → 建 GitHub Release（tag = v版本号�
 
 | 跑什么 | 断言 | 管什么 |
 | --- | --- | --- |
-| `node harness.mjs` | 248 | 后端：记账、轮次、压缩提示词、批量、队列、开关落盘 |
+| `node harness.mjs` | 254 | 后端：记账、轮次、压缩提示词、批量、队列、开关落盘 |
 | `node .testbed/render-test.mjs` | 38 | 真浏览器渲染（jsdom + React）：点开、卡片、设置页、存档、无障碍 |
 | `node .testbed/render-states.mjs` | 12 | 卡片状态：排队第几位、讲失败的原因、合并讲、深色切过去、空的一轮 |
-| `node .testbed/offline-test.mjs` | 7 | 逆境：后端没起、接口 500、重复挂载、空数据 |
+| `node .testbed/offline-test.mjs` | 8 | 逆境：后端没起、接口 500、重复挂载、空数据 |
 | `node .testbed/pack-test.mjs` | 11 | 发行包：真的 `npm pack` 一份拆开验，必需文件在、没夹带测试床、没有 BOM、版本一致 |
 | `node .testbed/lint.mjs` | 4 | 样式重复选择器、写完没用的变量、CSS 占比、界面混英文 |
 

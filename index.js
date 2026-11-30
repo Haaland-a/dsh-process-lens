@@ -30,6 +30,12 @@ const STREAM = '/process-lens/stream'
 
 const MAX_SESSIONS = 24
 const MAX_TURNS = 120
+/** 一轮最多记多少步：任务跑飞时不能把内存吃光 */
+const MAX_STEPS = 500
+/** 单条思考/回答最多存多少字：面板只展示节选，整篇存着纯浪费 */
+const STORE_TEXT_CHARS = 20_000
+/** 一次请求最多收多大：再大的多半是出错了，别整坨读进内存 */
+const MAX_BODY_BYTES = 2 * 1024 * 1024
 /** 补账时最多回放多少条会话事件 */
 const MAX_REPLAY = 4000
 const MAX_TOOLS = 40
@@ -539,6 +545,7 @@ export function apply(ctx) {
       if (oldest.done) break
       if (oldest.value === key) break
       sessions.delete(oldest.value)
+      messageTurns.delete(oldest.value)
     }
     return bucket
   }
@@ -582,6 +589,12 @@ export function apply(ctx) {
       error: null,
     }
     record.steps.set(step, entry)
+    // 兜底：真跑飞的活儿也不能无限记下去，超了就从最早那步开始扔（正在跑的不动）
+    while (record.steps.size > MAX_STEPS) {
+      const oldest = record.steps.keys().next()
+      if (oldest.done || oldest.value === step) break
+      record.steps.delete(oldest.value)
+    }
     return entry
   }
 
@@ -1751,16 +1764,16 @@ export function apply(ctx) {
       if (type === 'assistant/message') {
         const entry = stepRecord(sessionId, data.turn, data.step)
         const answer = textOf(data.message)
-        if (answer) entry.answer = answer
+        if (answer) entry.answer = clip(answer, STORE_TEXT_CHARS)
         const reasoning = reasoningOf(data.stream)
-        if (reasoning) entry.reasoning = reasoning
+        if (reasoning) entry.reasoning = clip(reasoning, STORE_TEXT_CHARS)
         rememberMessage(sessionId, data.message?.id, data.turn)
         return
       }
       if (type === 'assistant/attempt') {
         const entry = stepRecord(sessionId, data.turn, data.step)
         const reasoning = reasoningOf(data.stream)
-        if (reasoning) entry.reasoning = reasoning
+        if (reasoning) entry.reasoning = clip(reasoning, STORE_TEXT_CHARS)
         return
       }
       if (type === 'step/end') {
@@ -1840,7 +1853,16 @@ export function apply(ctx) {
 
   async function readBody(req) {
     const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > MAX_BODY_BYTES) {
+        const tooLarge = new Error('请求太大')
+        tooLarge.code = 'body-too-large'
+        throw tooLarge
+      }
+      chunks.push(chunk)
+    }
     const raw = Buffer.concat(chunks).toString('utf8')
     if (!raw) return {}
     try {
@@ -2116,6 +2138,10 @@ export function apply(ctx) {
       }
       writeJson(res, 404, { ok: false, error: 'not-found' })
     } catch (error) {
+      if (error?.code === 'body-too-large') {
+        writeJson(res, 413, { ok: false, error: '这次带的东西太多了' })
+        return
+      }
       writeJson(res, 500, { ok: false, error: oneLine(error?.message ?? error, 200) })
     }
   }

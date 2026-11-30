@@ -1695,6 +1695,73 @@ check(
   '语言包描述里也写明会花额度',
   readText('locale/zh.json').includes('会花额度') && readText('locale/en.json').toLowerCase().includes('quota'),
 )
+// 30.5) 请求体积有上限：超大 body 不该整坨读进内存
+{
+  const handler = routes.find((route) => '/process-lens/api/config'.startsWith(route.path))?.handler
+  const res = fakeRes()
+  const req = { method: 'POST', url: '/process-lens/api/config', headers: {}, on: () => {} }
+  const huge = 'x'.repeat(3 * 1024 * 1024)
+  req[Symbol.asyncIterator] = async function* () {
+    yield Buffer.from(`{"style":"${huge}"}`)
+  }
+  await handler(req, res)
+  check('超大请求被挡回去（413）', res.status === 413, res.status)
+  const afterBig = await hit('/process-lens/api/config')
+  check('挡回去之后接口还活着', afterBig.status === 200 && Boolean(afterBig.json?.settings), afterBig.status)
+}
+
+// 31) 内存兜底：一路跑飞也别把内存吃光
+{
+  const BIG_TURN = 91
+  await hit('/process-lens/api/config', 'POST', {
+    autoSummarize: false,
+    liveExplain: false,
+    batchEvery: 0,
+    batchBackground: false,
+  })
+  pushEvent({ type: 'turn/start', time: 910000, data: { turn: BIG_TURN } })
+  for (let index = 1; index <= 520; index += 1) {
+    pushEvent({ type: 'step/end', time: 910000 + index, data: { turn: BIG_TURN, step: index } })
+  }
+  const bigSnap = await hit(`/process-lens/api/snapshot?session=${SESSION_ID}&turn=${BIG_TURN}`)
+  const bigSteps = bigSnap.json?.data?.steps ?? bigSnap.json?.steps ?? []
+  const lastStep = bigSteps.at(-1)?.step ?? null
+  check('一轮步数超过上限会从最早的开始扔', bigSteps.length <= 500, `${bigSteps.length} 步`)
+  check('扔掉的只是旧的，最新那步还在', lastStep === 520, `最后一步 ${lastStep}`)
+
+  // 超长正文：存下来就截住，别整篇挂在内存里
+  const LONG_TURN = 92
+  const longText = 'x'.repeat(30000)
+  pushEvent({ type: 'turn/start', time: 920000, data: { turn: LONG_TURN } })
+  pushEvent({
+    type: 'assistant/message',
+    time: 920001,
+    data: { turn: LONG_TURN, step: 1, message: { id: 'MSG-LONG', role: 'assistant', content: [{ type: 'text', text: longText }] } },
+  })
+  const longSnap = await hit(`/process-lens/api/snapshot?session=${SESSION_ID}&turn=${LONG_TURN}`)
+  const longCard = (longSnap.json?.data?.steps ?? longSnap.json?.steps ?? []).find((item) => item.step === 1)
+  const storedAnswer = String(longCard?.raw?.answer ?? longCard?.answer ?? '')
+  check('超长正文只在内存里留节选', storedAnswer.length > 0 && storedAnswer.length <= 20001, `${storedAnswer.length} 字`)
+}
+
+// 32) 会话挤出去时，messageId 索引表跟着一起收
+{
+  for (let index = 0; index < 40; index += 1) {
+    const sid = `sweep-${index}`
+    listeners.get('session/event')?.(
+      { id: sid },
+      {
+        type: 'assistant/message',
+        time: 930000 + index,
+        data: { turn: 1, step: 1, message: { id: `M-${index}`, role: 'assistant', content: [{ type: 'text', text: 'hi' }] } },
+      },
+    )
+  }
+  const storage = await hit('/process-lens/api/storage')
+  const mem = storage.json?.data?.memory ?? storage.json?.memory ?? {}
+  check('会话数有上限', (mem.sessions ?? 0) <= 24, `${mem.sessions} 条会话`)
+}
+
 const failed = checks.filter((item) => !item.ok)
 console.log(`\n${checks.length - failed.length}/${checks.length} 通过`)
 if (failed.length) process.exitCode = 1

@@ -53,6 +53,8 @@ window.__ModuleLoader__.load({
       configLoaded: false,
       providers: null,
       modelsError: null,
+      /** 设置没读到时留一句人话：别让面板一片空白 */
+      configError: null,
       currentRoute: null,
       snapshot: null,
       snapshotKey: null,
@@ -85,6 +87,7 @@ window.__ModuleLoader__.load({
     function friendlyStatus(status) {
       if (status === 401 || status === 403) return '这个页面还没认出新插件，刷新一次页面（Ctrl+R）就好'
       if (status === 404) return '插件后端没在跑，重启一次 DSH 就好'
+      if (status === 413) return '这次带的东西太多，重开一次面板再试'
       if (status >= 500) return '插件后端出了点状况，重启一次 DSH 试试'
       return `接口返回 ${status}`
     }
@@ -111,11 +114,11 @@ window.__ModuleLoader__.load({
       if (configPromise && !force) return configPromise
       configPromise = apiGet('/config')
         .then((payload) => {
-          if (payload?.settings) setState({ config: { ...state.config, ...payload.settings }, configLoaded: true })
+          if (payload?.settings) setState({ config: { ...state.config, ...payload.settings }, configLoaded: true, configError: null })
           return payload
         })
-        .catch(() => {
-          setState({ configLoaded: true })
+        .catch((error) => {
+          setState({ configLoaded: true, configError: friendlyError(error) })
           return null
         })
       return configPromise
@@ -1743,6 +1746,7 @@ window.__ModuleLoader__.load({
       if (!lens.open) return null
 
       const snapshot = lens.snapshotKey === `${lens.sessionId}:${lens.turn}` ? lens.snapshot : null
+      const settingsAlert = lens.configError ? `设置没读到：${lens.configError}` : null
       // 你当时让 AI 干的那句话：后端可能给字符串，也可能给 { prompt }，两种都得显示
       const rawRequest = snapshot?.request
       const requestText =
@@ -1875,7 +1879,9 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'pl-body', ref: bodyRef, onScroll },
-            lens.notice ? h('div', { className: 'pl-alert' }, lens.notice) : null,
+            lens.notice || settingsAlert
+              ? h('div', { className: 'pl-alert' }, lens.notice || settingsAlert)
+              : null,
             costSeen ? null : h('div', { className: 'pl-cost' }, '讲解会调用模型、消耗 token。'),
             requestText
               ? h(
