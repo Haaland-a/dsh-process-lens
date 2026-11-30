@@ -84,6 +84,13 @@ window.__ModuleLoader__.load({
     // ── 接口 ──────────────────────────────────────────────────────────────────
 
     /** 把 HTTP 状态码翻成人话，别让用户看到 403 这种字眼。 */
+    /** 快照从后端/SSE 来，字段可能缺、可能被别的版本写坏：进抽屉前先把废的步骤剔掉 */
+    function safeSteps(list) {
+      return Array.isArray(list)
+        ? list.filter((card) => card && typeof card === 'object' && Number.isFinite(Number(card.step)))
+        : []
+    }
+
     function friendlyStatus(status) {
       if (status === 401 || status === 403) return '这个页面还没认出新插件，刷新一次页面（Ctrl+R）就好'
       if (status === 404) return '插件后端没在跑，重启一次 DSH 就好'
@@ -1615,11 +1622,12 @@ window.__ModuleLoader__.load({
         let alive = true
 
         const applySnapshot = (data) => {
-          if (!alive || !data) return
-          setState({ snapshot: data, snapshotKey: key, notice: null })
+          if (!alive || !data || typeof data !== 'object') return
+          setState({ snapshot: { ...data, steps: safeSteps(data.steps) }, snapshotKey: key, notice: null })
         }
         const mergeCard = (data) => {
-          if (!alive || !data || state.snapshotKey !== key || !state.snapshot) return
+          if (!alive || !data || typeof data !== 'object' || !Number.isFinite(Number(data.step))) return
+          if (state.snapshotKey !== key || !state.snapshot) return
           const steps = [...(state.snapshot.steps ?? [])]
           const index = steps.findIndex((item) => item.step === data.step)
           if (index >= 0) steps[index] = data
@@ -1821,7 +1829,7 @@ window.__ModuleLoader__.load({
       const rawRequest = snapshot?.request
       const requestText =
         typeof rawRequest === 'string' ? rawRequest.trim() : String(rawRequest?.prompt ?? '').trim()
-      const steps = snapshot?.steps ?? []
+      const steps = safeSteps(snapshot?.steps)
       const finished = snapshot?.status === 'done'
         // 本机写的那几步（只调了工具）不算「还没生成」，不然按钮会骗人
         const pendingCount = steps.filter((card) => card.explain !== 'done' && card.explain !== 'skipped').length
