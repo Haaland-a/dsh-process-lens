@@ -1794,6 +1794,9 @@ check(
   const perRound = (Date.now() - startedAt) / rounds
   check('500 步的一轮取快照仍然很快（每次 < 120ms）', perRound < 120, `平均 ${perRound.toFixed(1)}ms`)
   check('反复取快照不会把步数取丢', lastLength > 400, `最后一次 ${lastLength} 步`)
+  const oneSnap = await hit(`/process-lens/api/snapshot?session=${SESSION_ID}&turn=91`)
+  const sizeKb = Math.round(JSON.stringify(oneSnap.json ?? {}).length / 1024)
+  check('500 步的整轮快照别胖到离谱（< 400KB）', sizeKb < 400, `${sizeKb}KB`)
 }
 
 // 31.6) 一次点一批步骤：合成一个请求，工具步也不会被「工具步不找模型」挡掉
