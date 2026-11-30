@@ -1980,8 +1980,16 @@ export function apply(ctx) {
         hydrate(sessionId)
         const bucket = sessions.get(sessionId)
         let turn = messageTurns.get(sessionId)?.get(messageId)
-        if (turn === undefined && bucket) turn = [...bucket.turns.keys()].at(-1)
-        writeJson(res, 200, { ok: true, session: sessionId, turn: turn ?? null })
+        const askedMessage = messageId !== ''
+        // 只问会话（没带 messageId）才补最新一轮；带了 messageId 却查不到，
+        // 说明这条消息在插件装上之前，硬补最新一轮会让人以为看的是这条消息那一轮
+        if (turn === undefined && !askedMessage && bucket) turn = [...bucket.turns.keys()].at(-1)
+        writeJson(res, 200, {
+          ok: true,
+          session: sessionId,
+          turn: turn ?? null,
+          unknownMessage: askedMessage && turn === undefined,
+        })
         return
       }
       if (route === '/latest' && method === 'GET') {

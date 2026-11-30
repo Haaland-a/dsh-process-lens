@@ -1314,7 +1314,11 @@ check('提示词存档：乱操作被拒', badAction.status === 400, badAction.j
 const emptySnap = await hit('/process-lens/api/snapshot?session=没有这个会话&turn=1')
 check('不存在的会话给空快照，不报错', Array.isArray(emptySnap.json?.data?.steps) && emptySnap.json.data.steps.length === 0, emptySnap.json?.data)
 const unknownMessage = await hit(`/process-lens/api/turn?session=${SESSION_ID}&messageId=MSG-不存在`)
-check('不认识的 messageId 不炸，退回最新一轮', typeof unknownMessage.json?.turn === 'number', unknownMessage.json)
+check(
+  '不认识的 messageId 不炸，也不硬塞最新一轮',
+  unknownMessage.json?.turn === null && unknownMessage.json?.unknownMessage === true,
+  unknownMessage.json,
+)
 pushPlainTurn(12, 1)
 llmOverride = {
   listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
@@ -1821,6 +1825,15 @@ check(
   )
   const untouched = rows.filter((row) => row.step === 1 || row.step === 3)
   check('没点的那两步不会被顺手讲掉', untouched.every((row) => row.explain !== 'queued' && row.explain !== 'running'), JSON.stringify(untouched.map((row) => [row.step, row.explain])))
+}
+
+// 31.7) 点了插件装上之前的老消息：宁可说没记录，也别硬塞最新一轮
+{
+  const unknown = await hit('/process-lens/api/turn?session=' + SESSION_ID + '&messageId=MSG-NOT-MINE')
+  check('查不到的消息回合数返回空', unknown.json?.turn === null, String(unknown.json?.turn))
+  check('查不到的消息带上 unknownMessage 标记', unknown.json?.unknownMessage === true, String(unknown.json?.unknownMessage))
+  const asked = await hit('/process-lens/api/turn?session=' + SESSION_ID)
+  check('只问会话时仍然给最新一轮', Number(asked.json?.turn) > 0 && !asked.json?.unknownMessage, String(asked.json?.turn))
 }
 
 // 32) 会话挤出去时，messageId 索引表跟着一起收

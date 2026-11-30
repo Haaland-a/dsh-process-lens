@@ -221,7 +221,9 @@ window.__ModuleLoader__.load({
         if (messageId !== undefined && messageId !== null) query.set('messageId', String(messageId))
         const payload = await apiGet(`/turn?${query.toString()}`)
         setState({ turn: payload?.turn ?? null })
-        if (payload?.turn === null || payload?.turn === undefined) {
+        if (payload?.unknownMessage === true) {
+          setState({ notice: '这条消息太早了：插件装上之前的过程没记录。想看最新一轮，点输入框那个「过程」' })
+        } else if (payload?.turn === null || payload?.turn === undefined) {
           setState({ notice: '本轮暂无过程记录' })
         }
       } catch (error) {
