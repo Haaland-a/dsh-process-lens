@@ -1397,7 +1397,8 @@ window.__ModuleLoader__.load({
                     disabled: card.explain === 'running',
                     title: '排到队列最前面生成',
                   },
-                  card.explain === 'queued' && card.queuePos > 0 ? `优先（第 ${card.queuePos} 位）` : '优先',
+                  // 队列位置已经在状态里写了，按钮上别再重复一遍，按钮只说动作
+                  '优先生成',
                 ),
             // 重新讲一遍：已经讲过的也能再讲，还能临时换一份提示词
             h(
