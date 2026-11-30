@@ -364,7 +364,11 @@ window.__ModuleLoader__.load({
           } catch {}
         }
         void tick()
-        const timer = setInterval(tick, 2000)
+        // 页面在后台就不用轮询：看不见的时候白白多打请求、多耗电
+        const timer = setInterval(() => {
+          if (typeof document !== 'undefined' && document.hidden) return
+          void tick()
+        }, 2000)
         return () => {
           stopped = true
           clearInterval(timer)

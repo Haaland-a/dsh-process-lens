@@ -1222,9 +1222,9 @@ check(
 check(
   '界面：输入框那条会显示「生成中」',
   streamClientSrc.includes("'生成中'") &&
-    streamClientSrc.includes('setInterval(tick, 2000)') &&
+    streamClientSrc.includes('}, 2000)') &&
     streamClientSrc.includes('pl-dock-dot'),
-  '生成中 + 2 秒轮询',
+  '生成中 + 2 秒轮询（后台暂停）',
 )
 
 // 26) 全量功能验收：设置项逐个往返（含越界夹取与非法值忽略）
@@ -1421,6 +1421,7 @@ check(
 )
 check('卡片上有「优先 / 重新生成」', streamClientSrc.includes('优先') && streamClientSrc.includes('重新生成'))
 check('卡片会说明「已并进第 N 步」', streamClientSrc.includes('已并进第'))
+check('页面切到后台就不再轮询', streamClientSrc.includes('document.hidden'))
 
 // 31) 发行清单：exports / files / 语言包 / 图
 const readText = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/^\uFEFF/, '')
