@@ -32,6 +32,8 @@ const MAX_SESSIONS = 24
 const MAX_TURNS = 120
 /** 一轮最多记多少步：任务跑飞时不能把内存吃光 */
 const MAX_STEPS = 500
+/** 最多存多少份自定义提示词：存档跟着设置走，无限长会把设置文件撑大 */
+const MAX_PROMPTS = 50
 /** 单条思考/回答最多存多少字：面板只展示节选，整篇存着纯浪费 */
 const STORE_TEXT_CHARS = 20_000
 /** 一次请求最多收多大：再大的多半是出错了，别整坨读进内存 */
@@ -371,7 +373,17 @@ export function apply(ctx) {
   // ── 风格与提示词 ────────────────────────────────────────────────────────────
 
   function promptList() {
-    return Array.isArray(settings.prompts) ? settings.prompts.filter((item) => item && item.id) : []
+    if (!Array.isArray(settings.prompts)) return []
+    // 存档是纯文本文件，可能被手改坏：id 撑不住的直接丢，名字/正文一律补成字符串，
+    // 不然界面上会出现 undefined 字、undefined 这种脏东西
+    return settings.prompts
+      .filter((item) => item && item.id)
+      .map((item) => ({
+        ...item,
+        id: String(item.id),
+        name: String(item.name ?? '').trim() || '没起名字的提示词',
+        text: String(item.text ?? ''),
+      }))
   }
 
   function activeCustom() {
@@ -2076,6 +2088,10 @@ export function apply(ctx) {
           const list = promptList().slice()
           const id = String(body.id ?? '')
           const existing = list.find((item) => item.id === id)
+          if (!existing && list.length >= MAX_PROMPTS) {
+            writeJson(res, 400, { ok: false, error: `存档太多了（最多 ${MAX_PROMPTS} 份），先删几份再存` })
+            return
+          }
           if (existing) {
             existing.name = name
             existing.text = text

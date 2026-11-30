@@ -1714,6 +1714,40 @@ check(
   check('挡回去之后接口还活着', afterBig.status === 200 && Boolean(afterBig.json?.settings), afterBig.status)
 }
 
+// 30.6) 存档条目一律补成字符串：手改坏的设置文件不能把 undefined 漏到界面上
+{
+  await hit('/process-lens/api/prompts', 'POST', { action: 'save', name: '   ', text: '没起名字也得有个名字' })
+  const after = await hit('/process-lens/api/config')
+  const list = Array.isArray(after.json?.settings?.prompts) ? after.json.settings.prompts : []
+  const nameless = list.find((item) => item.text === '没起名字也得有个名字')
+  check('没起名字的存档也会补上默认名', nameless?.name === '没起名字的提示词', nameless?.name ?? '没找到')
+  check(
+    '存档条目都是字符串，不漏 undefined',
+    list.every((item) => typeof item.id === 'string' && typeof item.name === 'string' && typeof item.text === 'string'),
+    JSON.stringify(list.slice(-2)),
+  )
+  await hit('/process-lens/api/prompts', 'POST', { action: 'delete', id: nameless?.id })
+}
+
+// 30.7) 提示词存档有上限：存太多了要说清楚，而不是默默把设置文件撑大
+{
+  for (let index = 0; index < 50; index += 1) {
+    await hit('/process-lens/api/prompts', 'POST', { action: 'save', name: `存档${index}`, text: `第 ${index} 份` })
+  }
+  const full = await hit('/process-lens/api/prompts', 'POST', { action: 'save', name: '第 51 份', text: '溢出的那份' })
+  check('存档超过 50 份会被挡回来', full.status === 400 && String(full.json?.error ?? '').includes('太多'), full.status)
+  const afterFull = await hit('/process-lens/api/config')
+  const savedCount = Array.isArray(afterFull.json?.settings?.prompts) ? afterFull.json.settings.prompts.length : -1
+  check('挡回来之后确实只有 50 份', savedCount === 50, savedCount)
+  const keepEditing = await hit('/process-lens/api/prompts', 'POST', {
+    action: 'save',
+    id: afterFull.json?.settings?.prompts?.[0]?.id,
+    name: '改个名字',
+    text: '改内容不算新增',
+  })
+  check('满 50 份时还能改老的', keepEditing.status === 200, keepEditing.status)
+}
+
 // 31) 内存兜底：一路跑飞也别把内存吃光
 {
   const BIG_TURN = 91
